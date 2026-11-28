@@ -8,14 +8,14 @@
   const g = cv.getContext("2d"), D = Math.min(2, devicePixelRatio || 1), still = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const BW = 640, BH = 200;                                   /* the stage is drawn in these units, then scaled to fit */
   const LINES = {
-    madam: ["Break, darling. Twenty seconds on something far away, or a little walk?",
-            "Up, darling. A walk would be lovely. Twenty seconds at the window, if you must.",
+    madam: ["Darling, your eyes. Look at something far away for twenty seconds. I'll count.",
+            "Stand up, stretch, go and fetch some water. I'll mind the screen.",
             "Going, you said. Darling, I can see you."],
-    gentleman: ["A pause, if I may. Twenty seconds at a distance, or a short stroll?",
-                "Might I suggest a walk? Five minutes. Failing that, twenty seconds at the window.",
+    gentleman: ["Your eyes have earned a rest. Twenty seconds, at a distance. I shall count.",
+                "Might I suggest a stroll? Five minutes. I shall hold the fort.",
                 "A remarkably brief stroll, if I may say so."] };
-  /* 0.9.1: one break card, three buttons; after a long sit it leans to the walk */
-  const BREAK = ["20 seconds", "Walk", "Later"], WALKY = ["Walk", "20 seconds", "Later"];
+  /* 0.9.2: one ask per card, two buttons: twenty seconds far away, or after a long sit a walk */
+  const BREAK = ["20 seconds", "Later"], WALKY = ["Going", "Later"];
   const BUTTONS = { madam: [BREAK, WALKY, null], gentleman: [BREAK, WALKY, null] };
   const T = () => performance.now()/1000;
   const ACCENT = { madam: "rgba(143,128,235,A)", gentleman: "rgba(143,166,186,A)" };

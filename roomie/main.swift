@@ -719,6 +719,9 @@ func revealed(_ s: String, _ size: CGFloat, _ w: NSFont.Weight, _ color: NSColor
     if len > 0 { out.addAttribute(.foregroundColor, value: color.withAlphaComponent(CGFloat(k)), range: NSRange(location: loc, length: len)) }
     loc += len + 1 }
   return out }
+/* how long a line stays: time for the card to arrive, the words to appear, and to read them at an easy pace
+   (he could not read the longer ones in a fixed 3 s) */
+func readFor(_ s: String) -> Double { max(3.6, 1.6 + 0.34*Double(s.split(separator: " ").count)) }
 func textHeight(_ a: NSAttributedString, width: CGFloat) -> CGFloat {
   ceil(a.boundingRect(with: NSSize(width: width, height: 2000), options: [.usesLineFragmentOrigin, .usesFontLeading]).height) }
 func drawText(_ g: CGContext, _ a: NSAttributedString, in r: CGRect) {
@@ -747,45 +750,40 @@ enum Lines {
     switch k {
     case .hello: return Card(kind: k, text: m ? "Hello, darling. I'll be keeping an eye on you. Two, in fact." : "Good \(partOfDay()). I shall be keeping an eye on you. Both, in fact.", buttons: [])
     case .eyes: return breakCard(who, walky: false)
-    case .move: return Card(kind: k, text: (m ? ["Half an hour in that chair. Up you get: walk for five minutes.",
-                                               "Stand up, stretch, go and fetch some water. I'll mind the screen.",
-                                               "You've been sitting for ages, darling. Five minutes on your feet.",
-                                               "Up, up. A little walk, five minutes. The screen will wait.",
-                                               "Stretch your legs for me. Five minutes. I'll be right here."]
-                                             : ["Thirty minutes seated. A five-minute walk would do you credit.",
-                                                "Might I suggest a stroll? Five minutes. I shall hold the fort.",
-                                                "Half an hour in the chair. A short constitutional, perhaps?",
-                                                "A five-minute turn about the room would be most agreeable.",
-                                                "Legs, I'm told, are meant for use. Five minutes?"]).randomElement()!,
-                            buttons: ["Going", "Later"])
+    case .move: return breakCard(who, walky: true)
     case .late: return Card(kind: k, text: (m ? ["It's \(clockText()), darling. Bed.", "\(clockText()). Even I'm closing my eyes. Bed?", "Darling, it's \(clockText()). Tomorrow will thank you."]
                                              : ["It is \(clockText()). Might I suggest bed?", "\(clockText()), and still at it. Bed would be wise.", "It is \(clockText()). The day is quite over, I assure you."]).randomElement()!,
                             buttons: ["Good night", "Not yet"])
     }
   }
   /* their short replies, never the same twice in a row */
-  /* 0.9.1: one break, not two nudges that argue (a walk is a look far away too). Every 25 minutes at the screen:
-     twenty seconds far away (the timer and the chime) or a walk, your choice; after an hour in the chair it leans to the walk */
+  /* 0.9.1: one break every 25 minutes, not two nudges that argue (a walk is a look far away too).
+     Two buttons, one ask (his call: three buttons were too many): twenty seconds far away (the timer and the chime),
+     or, after a long sit, a walk ("Going", and they may catch you staying put) */
   static func breakCard(_ who: Who, walky: Bool) -> Card {
-    let m = who == .madam
     if walky {
-      let t = pick("breakWalk", who, ["An hour in that chair, darling. A little walk? Or twenty seconds out of the window, at least.",
-                                      "You've grown into that seat. Five minutes on your feet? Or just look far for twenty seconds.",
-                                      "Up, darling. A walk would be lovely. Twenty seconds at the window, if you must."],
-                                     ["An hour seated. A stroll would do you credit; twenty seconds at a distance, at the very least.",
-                                      "The chair has had you for an hour. A short constitutional? Or a distant view, twenty seconds.",
-                                      "Might I suggest a walk? Five minutes. Failing that, twenty seconds at the window."])
-      return Card(kind: .eyes, text: t, buttons: ["Walk", "20 seconds", "Later"], acts: ["walk", "far", "later"]) }
-    let t = pick("breakFar", who, ["Break, darling. Twenty seconds on something far away, or a little walk?",
-                                   "Your eyes need a horizon. Twenty seconds out of the window? Or stretch your legs.",
-                                   "Look up for me: something far away, twenty seconds. Or go for a walk.",
-                                   "Somewhere out there is a tree. Find it for twenty seconds, or go and visit it."],
-                                  ["A pause, if I may. Twenty seconds at a distance, or a short stroll?",
-                                   "Your eyes have earned a rest. Twenty seconds on the horizon, or a turn about the room.",
-                                   "Might I recommend the horizon? Twenty seconds will do. Or a little walk.",
-                                   "The screen will keep. Something distant for twenty seconds, or your legs, perhaps."])
-    _ = m
-    return Card(kind: .eyes, text: t, buttons: ["20 seconds", "Walk", "Later"], acts: ["far", "walk", "later"]) }
+      let t = pick("breakWalk", who, ["An hour in that chair. Up you get: walk for five minutes.",
+                                      "Stand up, stretch, go and fetch some water. I'll mind the screen.",
+                                      "You've been sitting for ages, darling. Five minutes on your feet.",
+                                      "Up, up. A little walk, five minutes. The screen will wait.",
+                                      "Stretch your legs for me. Five minutes. I'll be right here."],
+                                     ["An hour seated. A five-minute walk would do you credit.",
+                                      "Might I suggest a stroll? Five minutes. I shall hold the fort.",
+                                      "A short constitutional, perhaps? Five minutes.",
+                                      "A five-minute turn about the room would be most agreeable.",
+                                      "Legs, I'm told, are meant for use. Five minutes?"])
+      return Card(kind: .move, text: t, buttons: ["Going", "Later"], acts: ["walk", "later"]) }
+    let t = pick("breakFar", who, ["Darling, your eyes. Look at something far away for twenty seconds. I'll count.",
+                                   "Look up, darling. Something far away, twenty seconds. I'll keep time.",
+                                   "Your eyes look tired. Let's find a horizon. Twenty seconds.",
+                                   "Somewhere out there is a tree. Find it with your eyes. Twenty seconds.",
+                                   "Rest them for me: far away, twenty seconds. I count, you look."],
+                                  ["A moment, if I may. Kindly look at something twenty feet away. I shall count.",
+                                   "Your eyes have earned a rest. Twenty seconds, at a distance. I shall count.",
+                                   "Might I recommend the horizon? Twenty seconds should suffice.",
+                                   "A distant view, if you please. I shall keep the time.",
+                                   "The screen will keep. Twenty seconds on something distant, I suggest."])
+    return Card(kind: .eyes, text: t, buttons: ["20 seconds", "Later"], acts: ["far", "later"]) }
   static var lastPick: [String: String] = [:]
   static func pick(_ key: String, _ who: Who, _ madam: [String], _ gent: [String]) -> String {
     let list = who == .madam ? madam : gent, k = key + "\(who)"
@@ -1220,7 +1218,7 @@ func islandLayout(_ ph: Phase, text: String, buttons nb: Int = 2) -> IslandLayou
     return IslandLayout(size: CGSize(width: CARD_W, height: h), text: CGRect(x: tx, y: (h - th)/2, width: tw, height: th),
                         ring: CGRect(x: CARD_W - PAD - 46, y: (h - 46)/2, width: 46, height: 46), face: CGRect(x: PAD, y: h/2 - 15, width: FACE_W - 4, height: 30))
   case .open, .message:
-    let tx = PAD + FACE_W + 12, tw = CARD_W - tx - PAD, th = textHeight(attributed(text, 15, .semibold, .white), width: tw), row = max(th, 40)
+    let tx = PAD + FACE_W + 12, tw = CARD_W - tx - PAD, th = textHeight(attributed(text, 15, .semibold, .white), width: tw), row = max(th, 30)   /* same margins whatever the length (a 40 floor gave short lines more air) */
     var l = IslandLayout(size: CGSize(width: CARD_W, height: 18 + row + 18), text: CGRect(x: tx, y: 18 + (row - th)/2, width: tw, height: th),
                          face: CGRect(x: PAD, y: 18 + row/2 - 15, width: FACE_W - 4, height: 30))
     if ph == .open { let by = 18 + row + 14; l.size.height = by + 32 + 16
@@ -1486,9 +1484,9 @@ final class Island {
     if had && !hasFace { leftAt = now }
     note = n; since = now; alpha = 0; hover = -1
     if p == .counting { countEnd = now + 20; card = nil }
-    if p == .message { messageEnd = now + 3.2 }
+    if p == .message { messageEnd = now + readFor(n) }
     if p == .caught { messageEnd = now + CAUGHT_FOR }
-    if p == .say { messageEnd = now + 3 }
+    if p == .say { messageEnd = now + readFor(n) }
   }
   func place(x: CGFloat, top: CGFloat, notch n: CGRect?) {
     anchorX = x; anchorTop = top
@@ -1519,6 +1517,8 @@ final class Island {
     /* macOS plays a tap only with a finger on the trackpad: the moment the pointer first comes onto the card, it surely is */
     if inside && !touched && (phase == .open || phase == .caught) { touched = true; NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now) }
     if panel.ignoresMouseEvents == inside { panel.ignoresMouseEvents = !inside }
+    /* the pointer resting on a line holds it: it goes a moment after the pointer leaves */
+    if (phase == .message || phase == .say) && shape.contains(m) { messageEnd = max(messageEnd, now + 1.2) }
     view.needsDisplay = true
   }
   /* which way the pointer is from the card's face, y down, longer the farther it is */
@@ -2288,7 +2288,8 @@ final class Playground {
       ("Sweat", { app.brain.demoHotUntil = now() + 5; app.say(.hot, now: now()) }),
       ("Low battery", { app.brain.demoHungryUntil = now() + 5; app.say(.battery, now: now()) }),
       ("Sleep, wake", { app.brain.demoSleepUntil = now() + 4 }),
-      ("Nudge", { app.demoNudge() }),
+      ("Break", { app.demoNudge() }),
+      ("Walk", { app.demoNudge(walky: true) }),
       ("Caught", { app.caught(now()) }),
       ("Dance", { app.demoDance() })]
     /* buttons in rows that wrap, so none is cut off at the window's edge */
@@ -2328,9 +2329,9 @@ final class App: NSObject, NSApplicationDelegate {
   var pgSig: [Int] = []
   func wake() { movedAt = CACurrentMediaTime() }
   /* the Playground's nudge: the pill shows, opens a moment later, and closes without touching the real schedule */
-  func demoNudge() {
-    let now = CACurrentMediaTime(), was = coach.pending
-    coach.pending = .eyes; island.kind = .eyes; openCard(); _ = now
+  func demoNudge(walky: Bool = false) {
+    let was = coach.pending
+    coach.pending = .eyes; island.kind = walky ? .move : .eyes; openCard(walky: walky)
     DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in guard let s = self, s.island.phase == .open else { return }
       s.coach.pending = was; s.island.go(.hidden, now: CACurrentMediaTime()) } }
   @objc func openPlayground() { playground.show() }
@@ -2417,8 +2418,8 @@ final class App: NSObject, NSApplicationDelegate {
   }
 
   // ---- talking
-  func openCard() { guard let w = who, let k = coach.pending else { return }
-    island.go(.open, card: k == .eyes ? Lines.breakCard(w, walky: coach.walky) : Lines.card(k, w), now: CACurrentMediaTime()) }
+  func openCard(walky: Bool? = nil) { guard let w = who, let k = coach.pending else { return }
+    island.go(.open, card: k == .eyes ? Lines.breakCard(w, walky: walky ?? coach.walky) : Lines.card(k, w), now: CACurrentMediaTime()) }
   func answer(_ i: Int) {
     guard let w = who, let c = island.card else { return }
     let now = CACurrentMediaTime()
@@ -2557,7 +2558,7 @@ final class App: NSObject, NSApplicationDelegate {
     let cdt = now - coachLast; coachLast = now
     let d = Date(), c = Calendar.current.dateComponents([.hour, .minute], from: d), hour = Double(c.hour ?? 12) + Double(c.minute ?? 0)/60
     if who != nil && island.phase == .hidden, let due = coach.update(now: now, dt: cdt, idle: FAST ? 0 : idle, hour: hour, hold: quiet) {
-      if coach.givingUp, let w = who { coach.giveUp(now: now); say(.music, now: now, text: Lines.giveUp(due, w), force: true) }
+      if coach.givingUp, let w = who { coach.giveUp(now: now); say(.music, now: now, text: Lines.giveUp(due == .eyes && coach.walky ? .move : due, w), force: true) }
       else { island.kind = due; openCard() } }
     /* a call starts, or a film goes full screen, while a card is out: it slips away and they ask later */
     if busyElsewhere && island.phase == .open && island.card?.kind != .hello { coach.later(now: now); island.go(.hidden, now: now) }

@@ -1,4 +1,4 @@
-ROOMIE 0.9.1
+ROOMIE 0.9.2
 A pair of eyes that lives in your menu bar and keeps an eye on you.
 For macOS 13 or later, Apple silicon and Intel.
 
@@ -29,9 +29,9 @@ Right-click the eyes and choose Open at Login.
 
 WHAT THEY DO
 
-Every 25 minutes at the screen     a break: 20 seconds on something far away
-                                   (they count, a chime at the end), or a short walk
-After a long sit                   they lean to the walk
+Every 25 minutes at the screen     look at something far away for 20 seconds;
+                                   they count, a chime at the end
+After a long sit                   a five-minute walk instead
 Past half past midnight            bed
 
 They hop out of the menu bar into the notch, and a black card opens
