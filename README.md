@@ -2,7 +2,7 @@
 
 Small things that live on your computer, drawn entirely in code. Made by lesheess and Still.
 
-<p align="center"><img src="site/roomie/media/dance.gif?v=2" width="560" alt="Madam, one of Roomie's two roommates, dancing to music: her eyes bounce on the beat, wink, and turn into hearts."></p>
+<p align="center"><img src="site/roomie/media/madam-dance.gif" width="560" alt="Madam, one of Roomie's two roommates, dancing to music: her eyes bounce on the beat, wink, and turn into hearts."></p>
 
 ## No. 1: Roomie
 
