@@ -2,6 +2,8 @@
 
 Small things that live on your computer, drawn entirely in code. Made by lesheess and Still.
 
+<p align="center"><img src="site/roomie/media/dance.gif" width="560" alt="Madam, one of Roomie's two roommates, dancing to music: her eyes bounce on the beat, wink, and turn into hearts."></p>
+
 ## No. 1: Roomie
 
 A pair of eyes that lives in your Mac's menu bar. You choose who moves in, Madam or the Gentleman. They watch you work, and now and then their card springs out of the notch: look at something far away, get up and walk, go to bed. Say you'll walk and stay put, and they will notice.
