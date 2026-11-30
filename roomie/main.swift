@@ -719,6 +719,20 @@ func revealed(_ s: String, _ size: CGFloat, _ w: NSFont.Weight, _ color: NSColor
     if len > 0 { out.addAttribute(.foregroundColor, value: color.withAlphaComponent(CGFloat(k)), range: NSRange(location: loc, length: len)) }
     loc += len + 1 }
   return out }
+/* a sound made louder by a fixed gain, as 16-bit WAV in memory (NSSound's own volume stops at 1) */
+func louder(_ path: String, gain: Float) -> NSSound? {
+  guard let f = try? AVAudioFile(forReading: URL(fileURLWithPath: path)),
+        let b = AVAudioPCMBuffer(pcmFormat: f.processingFormat, frameCapacity: AVAudioFrameCount(f.length)),
+        (try? f.read(into: b)) != nil, let ch = b.floatChannelData else { return nil }
+  let n = Int(b.frameLength), c = Int(b.format.channelCount), rate = UInt32(b.format.sampleRate), bytes = UInt32(n*c*2)
+  var d = Data(capacity: 44 + Int(bytes))
+  func u32(_ v: UInt32) { withUnsafeBytes(of: v.littleEndian) { d.append(contentsOf: $0) } }
+  func u16(_ v: UInt16) { withUnsafeBytes(of: v.littleEndian) { d.append(contentsOf: $0) } }
+  d.append(contentsOf: Array("RIFF".utf8)); u32(36 + bytes); d.append(contentsOf: Array("WAVEfmt ".utf8))
+  u32(16); u16(1); u16(UInt16(c)); u32(rate); u32(rate*UInt32(c)*2); u16(UInt16(c*2)); u16(16)
+  d.append(contentsOf: Array("data".utf8)); u32(bytes)
+  for i in 0..<n { for k in 0..<c { u16(UInt16(bitPattern: Int16(max(-1, min(1, ch[k][i]*gain))*32767))) } }
+  return NSSound(data: d) }
 /* how long a line stays: time for the card to arrive, the words to appear, and to read them at an easy pace
    (he could not read the longer ones in a fixed 3 s) */
 func readFor(_ s: String) -> Double { max(3.6, 1.6 + 0.34*Double(s.split(separator: " ").count)) }
@@ -1039,6 +1053,8 @@ final class Coach {
     if let d = due { pending = d; lastAt = now }
     return due
   }
+  /* you were away (screen locked, Mac asleep) for five minutes or more: a real break for the eyes and the legs */
+  func rested() { eyeT = 0; moveT = 0 }
   func done(_ kind: Kind, now: Double) { pending = nil; laters[kind] = 0
     switch kind { case .eyes: eyeT = 0; case .move: moveT = 0; eyeT = 0; case .late: lateNext = now + lateEvery; case .hello: break } }
   func later(now: Double) { if let p = pending { laters[p, default: 0] += 1 }; if pending == .late { lateNext = now + 30*60*k }; pending = nil; snoozeUntil = now + snooze }
@@ -1066,6 +1082,8 @@ final class Brain {
   var p = [CGPoint(x: 0, y: 0.1), CGPoint(x: 0, y: 0.1)], v = [CGPoint.zero, CGPoint.zero]
   var dizzy = 0.0, hungry = 0.0, hot = 0.0, drowsy = 0.0
   var asleep = false, away = 0.0, wasCharging = true
+  /* away while nothing ran (the Mac slept): they doze off now, so your return wakes them with hearts as usual */
+  func wasAway(_ secs: Double) { if secs > Brain.awayAfter { asleep = true; away = max(away, secs) } }
   var happyUntil = 0.0, winceUntil = 0.0, cryUntil = 0.0, startleUntil = 0.0, blinkUntil = 0.0, nextBlink = 2.0, flutterAt = 0.0
   var pokes: [Double] = [], up = [0.0, 0.0], ang = [0.0, 0.0]
   var crying = false, cameBack = false, insisting = false
@@ -2290,6 +2308,7 @@ final class Playground {
       ("Sleep, wake", { app.brain.demoSleepUntil = now() + 4 }),
       ("Break", { app.demoNudge() }),
       ("Walk", { app.demoNudge(walky: true) }),
+      ("Chime", { app.chime?.stop(); app.chime?.play() }),
       ("Caught", { app.caught(now()) }),
       ("Dance", { app.demoDance() })]
     /* buttons in rows that wrap, so none is cut off at the window's edge */
@@ -2408,8 +2427,8 @@ final class App: NSObject, NSApplicationDelegate {
     island.onChoose = { [weak self] w in self?.choose(w) }
     island.onCounted = { [weak self] in guard let s = self, let w = s.who else { return }
       let now = CACurrentMediaTime(); s.coach.done(.eyes, now: now); s.island.go(.message, note: Lines.eyesDone(w), now: now); s.cheer(now); s.brain.love(now + 0.2)
-      if !s.busyElsewhere { NSSound(named: "Glass")?.play() } }
-    readSlow()
+      if !s.busyElsewhere { s.chime?.stop(); s.chime?.play() } }
+    readSlow(); watchAway()
     NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown]) { [weak self] _ in self?.clicks.append(CACurrentMediaTime()) }
     let tick = Timer(timeInterval: 1.0/60, repeats: true) { [weak self] _ in self?.tick() }; tick.tolerance = 0; RunLoop.main.add(tick, forMode: .common)
     let slow = Timer(timeInterval: 5, repeats: true) { [weak self] _ in self?.readSlow() }; RunLoop.main.add(slow, forMode: .common)
@@ -2452,6 +2471,31 @@ final class App: NSObject, NSApplicationDelegate {
   /* "Going," and two and a half minutes later still at the Mac, never away for 40 seconds: caught.
      They narrow their eyes and follow you, then say one dry line. The walk is not asked again any sooner. */
   var walkAt: Double? = nil
+  /* 0.9.3 (his find): a locked screen or a sleeping Mac is you being away. The Mac's media clock stops in sleep and the
+     password you type on return is input, so they missed the break and asked for a walk the moment you came back.
+     awaySince is wall-clock time; it ends on unlock, or on wake when the screen was not locked */
+  var awaySince: Date? = nil
+  func watchAway() {
+    let dn = DistributedNotificationCenter.default(), ws = NSWorkspace.shared.notificationCenter
+    dn.addObserver(self, selector: #selector(wentAway(_:)), name: Notification.Name("com.apple.screenIsLocked"), object: nil, suspensionBehavior: .deliverImmediately)
+    dn.addObserver(self, selector: #selector(backAgain(_:)), name: Notification.Name("com.apple.screenIsUnlocked"), object: nil, suspensionBehavior: .deliverImmediately)
+    ws.addObserver(self, selector: #selector(wentAway(_:)), name: NSWorkspace.willSleepNotification, object: nil)
+    ws.addObserver(self, selector: #selector(wokeUp(_:)), name: NSWorkspace.didWakeNotification, object: nil) }
+  var screenLocked: Bool { (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool ?? false }
+  @objc func wentAway(_ n: Notification) { if LOG { FileHandle.standardError.write("away: \(n.name.rawValue)\n".data(using: .utf8)!) }
+    if awaySince == nil { awaySince = Date() } }
+  @objc func wokeUp(_ n: Notification) { if LOG { FileHandle.standardError.write("woke, locked \(screenLocked)\n".data(using: .utf8)!) }
+    if !screenLocked { backAgain(n) } }
+  @objc func backAgain(_ n: Notification) {
+    if LOG { FileHandle.standardError.write("back: \(n.name.rawValue)\n".data(using: .utf8)!) }
+    guard let a = awaySince else { return }; awaySince = nil
+    let gone = Date().timeIntervalSince(a)
+    if gone > 40 { walkAt = nil }                                              /* they did go */
+    if gone >= Brain.awayAfter { coach.rested(); brain.wasAway(gone) }
+    if LOG { FileHandle.standardError.write("back after \(Int(gone)) s\n".data(using: .utf8)!) } }
+  /* the chime at the end of the twenty seconds: the system's Glass, louder (his ask, 2026-11-30). It peaks at -14 dBFS,
+     so 2.2 times (+7 dB) stays clean; still under the Mac's own volume */
+  lazy var chime: NSSound? = louder("/System/Library/Sounds/Glass.aiff", gain: 2.2) ?? NSSound(named: "Glass")
   func watchWalk(now: Double, idle: Double) {
     guard let at = walkAt else { return }
     if idle > 40 { walkAt = nil; return }                                   /* they went */
@@ -2553,11 +2597,13 @@ final class App: NSObject, NSApplicationDelegate {
 
   func tick() {
     let now = CACurrentMediaTime(), here = NSEvent.mouseLocation
-    let idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
+    var idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
+    /* locked or asleep: you are away however the mouse is touched at the lock screen */
+    if let a = awaySince { idle = max(idle, Date().timeIntervalSince(a)) }
     /* the rules run on the wall clock, whatever the drawing does */
     let cdt = now - coachLast; coachLast = now
     let d = Date(), c = Calendar.current.dateComponents([.hour, .minute], from: d), hour = Double(c.hour ?? 12) + Double(c.minute ?? 0)/60
-    if who != nil && island.phase == .hidden, let due = coach.update(now: now, dt: cdt, idle: FAST ? 0 : idle, hour: hour, hold: quiet) {
+    if who != nil && island.phase == .hidden, let due = coach.update(now: now, dt: cdt, idle: FAST && awaySince == nil ? 0 : idle, hour: hour, hold: quiet || awaySince != nil) {
       if coach.givingUp, let w = who { coach.giveUp(now: now); say(.music, now: now, text: Lines.giveUp(due == .eyes && coach.walky ? .move : due, w), force: true) }
       else { island.kind = due; openCard() } }
     /* a call starts, or a film goes full screen, while a card is out: it slips away and they ask later */
