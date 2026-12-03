@@ -2418,6 +2418,8 @@ final class App: NSObject, NSApplicationDelegate {
     let h = NSStatusBar.system.thickness
     item = NSStatusBar.system.statusItem(withLength: EyesView.eyeH*2.22 + 10); _ = h
     if let b = item.button { b.imagePosition = .imageOnly; b.toolTip = "Roomie"
+      /* the face is a layer; a clear image of its size tells macOS how big the button really is, or the copy of the menu bar on another display cuts it */
+      b.image = NSImage(size: NSSize(width: EyesView.eyeH*2.22 + 10, height: 22), flipped: false) { _ in true }
       b.wantsLayer = true; faceLayer.frame = b.bounds; faceLayer.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]
       faceLayer.contentsGravity = .center; faceLayer.contentsScale = b.window?.backingScaleFactor ?? 2; b.layer?.addSublayer(faceLayer)
       b.target = self; b.action = #selector(clicked); b.sendAction(on: [.leftMouseUp, .rightMouseUp]) }
@@ -2616,6 +2618,8 @@ final class App: NSObject, NSApplicationDelegate {
     if hypot(here.x - lastMouse.x, here.y - lastMouse.y) > 0.5 { movedAt = now }
     /* music: is sound going out (once a second), and, when asked to listen, where its beat is */
     if now - outCheck > 1 { outCheck = now; if outputRunning() { outAt = now } }
+    /* another dance mode stops the listening at once (it went on until a restart) */
+    if danceMode != .beat && earRunning { listen(false) }
     if danceMode == .beat {
       let sounding = now - outAt < 15
       if sounding && !earRunning && now - earTriedAt > 30 { listen(true) } else if !sounding && earRunning { listen(false) }
