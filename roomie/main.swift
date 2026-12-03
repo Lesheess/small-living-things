@@ -1768,6 +1768,234 @@ if let i = args.firstIndex(of: "--dancefilm"), i + 1 < args.count {
   try? FileManager.default.removeItem(at: base)
   print("wrote", args[i + 1], ex.status == .completed ? "" : "\(String(describing: ex.error))"); exit(0)
 }
+if let i = args.firstIndex(of: "--pokefilm"), i + 1 < args.count {
+  /* a vertical film for Reels, "Don't poke them": a close look at them in the menu bar; the pointer pokes them twice (they squash
+     and spring back), the third time they cry: their line comes out of the notch, then tears fall down the screen; on the end card
+     they forgive you with hearts. The sound is made here too. Usage: Roomie --pokefilm out.mp4 [madam|gentleman] */
+  let who: Who = args.count > i + 2 && args[i + 2] == "gentleman" ? .gentleman : .madam
+  let PW = 1080, PH = 1920, FPS = 30.0, S: CGFloat = 2.5, SW = CGFloat(PW)/S, FH = CGFloat(PH)/S
+  let Y0: CGFloat = (FH*0.2).rounded(), SH = FH - Y0
+  let notch = CGSize(width: 208, height: 37.5), NX = SW/2, HOME = CGPoint(x: NX + 104 + 34, y: notch.height/2)
+  let pokeAt = [1.05, 2.05, 2.8], tSay = 3.4, tFold = 6.9, tEnd = 10.6, tLove = tEnd + 1.4, DUR = 13.8
+  let line = who == .madam ? "Fine. I'm crying now. Happy?" : "I say. That was uncalled for."
+  func e3(_ u: Double) -> CGFloat { let k = max(0, min(1, u)); return CGFloat(k < 0.5 ? 4*k*k*k : 1 - pow(-2*k + 2, 3)/2) }
+  func popIn(_ u: Double) -> CGFloat { u <= 0 ? 0 : u >= 0.6 ? 1 : CGFloat(1 - exp(-9*u)*cos(12*u)) }
+  func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: HOME.x + x, y: HOME.y + y) }
+
+  /* the camera: close on their face, out to the notch for their line, back close while they cry. p (a point of the screen) shows at c */
+  let sayL = islandLayout(.say, text: line), sayW = max(sayL.size.width, notch.width + 2*EAR) + 12
+  let camClose = (z: CGFloat(5.2), p: pt(-6, 0), c: CGPoint(x: SW/2, y: SH*0.26))
+  let camWide = (z: min(CGFloat(1.6), SW/(sayW + 28)), p: CGPoint(x: NX, y: notch.height + 2), c: CGPoint(x: SW/2, y: SH*0.34))
+  let camCry = (z: CGFloat(4.2), p: HOME, c: CGPoint(x: SW/2, y: SH*0.2))
+  func camMix(_ a: (z: CGFloat, p: CGPoint, c: CGPoint), _ b: (z: CGFloat, p: CGPoint, c: CGPoint), _ k: CGFloat) -> (z: CGFloat, p: CGPoint, c: CGPoint) {
+    let z = a.z*pow(b.z/a.z, k)
+    return (z, CGPoint(x: a.p.x + (b.p.x - a.p.x)*k, y: a.p.y + (b.p.y - a.p.y)*k), CGPoint(x: a.c.x + (b.c.x - a.c.x)*k, y: a.c.y + (b.c.y - a.c.y)*k)) }
+  func cam(_ t: Double) -> (z: CGFloat, p: CGPoint, c: CGPoint) {
+    if t < tSay - 0.35 { return camClose }
+    if t < tSay + 0.35 { return camMix(camClose, camWide, e3((t - tSay + 0.35)/0.7)) }
+    if t < tFold { return camWide }
+    if t < tFold + 0.75 { return camMix(camWide, camCry, e3((t - tFold)/0.75)) }
+    return camCry }
+  /* the pointer: comes in, pokes, backs off a little, pokes again, quicker the third time; after the tears it slinks away */
+  let path: [(Double, CGPoint)] = [(0, pt(50, 104)), (0.3, pt(50, 104)), (0.95, pt(-5, 3)), (1.15, pt(-5, 3)), (1.55, pt(16, 32)), (1.95, pt(7, 2)), (2.15, pt(7, 2)),
+                                   (2.45, pt(12, 24)), (2.72, pt(-1, 1)), (2.95, pt(-1, 1)), (3.4, pt(36, 70)), (tFold + 0.4, pt(30, 74)), (tFold + 1.9, pt(90, 170))]
+  func cursorAt(_ t: Double) -> CGPoint {
+    for k in 1..<path.count where t < path[k].0 {
+      let a = path[k - 1], b = path[k], e = e3((t - a.0)/(b.0 - a.0)); return CGPoint(x: a.1.x + (b.1.x - a.1.x)*e, y: a.1.y + (b.1.y - a.1.y)*e) }
+    return path[path.count - 1].1 }
+  /* tears falling from under the bar, one side then the other, as the app does (a little more often, for the film) */
+  var drops: [(Double, CGFloat)] = []; var dropLeft = false, td = tFold + 0.55
+  while td < tEnd + 0.2 { dropLeft.toggle(); drops.append((td, HOME.x + (dropLeft ? -10 : 10))); td += 0.6 }
+
+  let base = FileManager.default.temporaryDirectory.appendingPathComponent("roomie-pokefilm-\(getpid())")
+  try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+  let vURL = base.appendingPathComponent("v.mp4"), aURL = base.appendingPathComponent("a.caf"), out = URL(fileURLWithPath: args[i + 1])
+
+  /* ---- the sound: a playful little loop, a boop and a boing per poke, the music stopping dead on the third,
+     a sad trombone under their line, a music box and plips while they cry, a sparkle and the loop again when they forgive ---- */
+  let SR = 44100.0, total = Int(DUR*SR); var ML = [Float](repeating: 0, count: total), MR = ML
+  var seed: UInt64 = 0x9e3779b97f4a7c15
+  func rnd() -> Double { seed = seed &* 6364136223846793005 &+ 1442695040888963407; return Double(seed >> 11)/Double(1 << 53)*2 - 1 }
+  func put(_ t0: Double, _ dur: Double, pan: Double = 0, _ f: (Double) -> Double) {
+    let i0 = Int(t0*SR), n = Int(dur*SR), gl = Float(1 - max(0, pan)), gr = Float(1 + min(0, pan))
+    for k in 0..<n { let j = i0 + k; if j < 0 || j >= total { continue }; let v = Float(f(Double(k)/SR)); ML[j] += v*gl; MR[j] += v*gr } }
+  func tone(_ t: Double, _ f0: Double, _ dur: Double, _ amp: Double, harm: Int, decay: Double, bright: Double, pan: Double = 0) {
+    put(t, dur, pan: pan) { u in var v = 0.0
+      let att = min(1, u/0.006), rel = min(1, (dur - u)/0.03)
+      for h in 1...harm { v += sin(2*Double.pi*f0*Double(h)*u)/Double(h)*exp(-u*bright*Double(h - 1)) }
+      return amp*v*exp(-u*decay)*att*rel } }
+  func glide(_ t: Double, _ dur: Double, from f0: Double, to f1: Double, _ amp: Double, pan: Double = 0, decay: Double = 10) {
+    var ph = 0.0
+    put(t, dur, pan: pan) { u in let f = f0*pow(f1/f0, min(1, u/dur)); ph += 2*Double.pi*f/SR
+      return amp*sin(ph)*exp(-u*decay)*min(1, u/0.004)*min(1, (dur - u)/0.01) } }
+  func mallet(_ t: Double, _ f: Double, _ amp: Double, pan: Double = 0) {
+    put(t, 0.5, pan: pan) { u in
+      let w = 2*Double.pi*f*u, v = sin(w) + 0.25*sin(4*w)*exp(-u*40) + 0.1*sin(10*w)*exp(-u*80)
+      return amp*v*exp(-u*9)*min(1, u/0.003) } }
+  func bell(_ t: Double, _ f: Double, _ amp: Double, pan: Double = 0) {
+    put(t, 1.4, pan: pan) { u in
+      let w = 2*Double.pi*f*u, v = sin(w) + 0.4*sin(2.76*w)*exp(-u*6) + 0.2*sin(5.4*w)*exp(-u*12)
+      return amp*v*exp(-u*3.2)*min(1, u/0.002) } }
+  func hat(_ t: Double, _ amp: Double, pan: Double) { var hp = 0.0, prev = 0.0
+    put(t, 0.05, pan: pan) { u in let x = rnd(); hp = 0.6*(hp + x - prev); prev = x; return amp*hp*exp(-u*70) } }
+  /* the loop: mallets skipping over C, Am, F, G in eighths at 120 bpm, a plucked bass on the beats, a shaker */
+  func playful(from a: Double, to b: Double, gain: Double) {
+    let chords: [[Double]] = [[261.63, 329.63, 392.0, 523.25], [220.0, 261.63, 329.63, 440.0], [174.61, 220.0, 261.63, 349.23], [196.0, 246.94, 293.66, 392.0]]
+    let bass = [130.81, 110.0, 87.31, 98.0], skip = [0, 2, 1, 3, 2, 1, 3, 2]
+    var k = 0
+    while true { let t = a + Double(k)*0.25; if t >= b - 0.01 { break }
+      let bar = (k/8) % 4, e = k % 8
+      mallet(t, chords[bar][skip[e]]*2, 0.1*gain, pan: e % 2 == 0 ? -0.25 : 0.25)
+      if e % 2 == 0 { tone(t, bass[bar]*(e == 4 ? 1.5 : 1), 0.22, 0.2*gain, harm: 4, decay: 10, bright: 1.2) }
+      hat(t, 0.06*gain, pan: 0.3)
+      k += 1 } }
+  playful(from: 0.05, to: pokeAt[2], gain: 1)
+  for (k, tp) in pokeAt.enumerated() {
+    let up = pow(2, Double(k)*2/12), big = k == 2 ? 1.35 : 1
+    glide(tp, 0.16, from: 900*up, to: 420*up, 0.3*big)                                     /* boop */
+    var ph = 0.0
+    put(tp, 0.45) { u in ph += 2*Double.pi*170*up*(1 + 0.12*sin(2*Double.pi*16*u)*exp(-u*5))/SR; return 0.22*big*sin(ph)*exp(-u*8)*min(1, u/0.005) } }   /* boing */
+  glide(tSay, 0.12, from: 500, to: 1100, 0.13); glide(tFold + 0.12, 0.12, from: 1100, to: 600, 0.11)   /* the teleport, out and back */
+  /* the sad trombone: four notes down, the last one wobbling */
+  for (f0, off, d) in [(196.0, 0.0, 0.42), (185.0, 0.45, 0.42), (174.61, 0.9, 0.42), (164.81, 1.35, 1.5)] {
+    let last = d > 1; var ph = 0.0
+    put(tSay + 0.3 + off, d) { u in
+      let vib = last ? 1 + 0.025*sin(2*Double.pi*5.2*u)*min(1, u/0.3) : 1
+      ph += 2*Double.pi*f0*vib*(last ? 1 - 0.03*max(0, u - 0.9) : 1)/SR
+      var v = 0.0; for h in 1...9 { v += sin(ph*Double(h))/Double(h)*exp(-Double(h)*(0.55 - 0.25*min(1, u/0.12))) }
+      return 0.2*v*min(1, u/0.05)*min(1, (d - u)/0.08)*(last ? exp(-u*0.6) : 1) } }
+  /* crying: a slow music box in A minor, and a plip for every tear */
+  for (k, f) in [880.0, 659.25, 523.25, 493.88, 523.25, 659.25, 587.33, 493.88, 440.0].enumerated() { let t = tFold + 0.5 + Double(k)*0.5; if t < tLove - 0.1 { bell(t, f, 0.05, pan: k % 2 == 0 ? -0.2 : 0.2) } }
+  for (k, d) in drops.enumerated() { glide(d.0, 0.06, from: 1600, to: 1000, 0.06, pan: k % 2 == 0 ? -0.3 : 0.3, decay: 30) }
+  /* forgiven: a sparkle up, and the loop comes back */
+  for (k, f) in [1046.5, 1318.5, 1568.0, 2093.0].enumerated() { bell(tLove + Double(k)*0.07, f, 0.06, pan: Double(k - 2)*0.2) }
+  playful(from: tLove + 0.3, to: DUR - 0.2, gain: 0.75)
+  let fadeAt = DUR - 1.4
+  for j in 0..<total { let t = Double(j)/SR, g = Float(t > fadeAt ? max(0, 1 - (t - fadeAt)/1.2) : 1)
+    ML[j] = tanhf(ML[j]*0.9)*0.88*g; MR[j] = tanhf(MR[j]*0.9)*0.88*g }
+  let fmt = AVAudioFormat(standardFormatWithSampleRate: SR, channels: 2)!, buf = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: AVAudioFrameCount(total))!
+  buf.frameLength = AVAudioFrameCount(total)
+  for j in 0..<total { buf.floatChannelData![0][j] = ML[j]; buf.floatChannelData![1][j] = MR[j] }
+  try? FileManager.default.removeItem(at: aURL)
+  do { let af = try AVAudioFile(forWriting: aURL, settings: fmt.settings); try af.write(from: buf) } catch { print("audio:", error); exit(1) }
+
+  /* ---- the pictures ---- */
+  try? FileManager.default.removeItem(at: vURL)
+  let writer = try! AVAssetWriter(outputURL: vURL, fileType: .mp4)
+  let input = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: PW, AVVideoHeightKey: PH,
+    AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: 12_000_000, AVVideoMaxKeyFrameIntervalKey: 30, AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel]])
+  input.expectsMediaDataInRealTime = false
+  let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+    kCVPixelBufferWidthKey as String: PW, kCVPixelBufferHeightKey as String: PH])
+  writer.add(input); guard writer.startWriting() else { print("could not start writing:", String(describing: writer.error)); exit(1) }
+  writer.startSession(atSourceTime: .zero)
+  /* their feelings come from the app's own Brain, stepped like the app does, with the pointer as what they watch */
+  let brain = Brain(); var look = FaceLook(), nextPoke = 0, simT = 0.0
+  var size = notch, vel = CGSize.zero, alpha: CGFloat = 0
+  let stills = ProcessInfo.processInfo.environment["ROOMIE_STILLS"]          /* a folder: also write a PNG every half second, to look at */
+  for f in 0..<Int(DUR*FPS) {
+    let t = Double(f)/FPS, dt = 1/FPS, cur = cursorAt(t)
+    for _ in 0..<2 { simT += dt/2
+      if nextPoke < pokeAt.count && simT >= pokeAt[nextPoke] { brain.poke(simT); nextPoke += 1; if nextPoke == pokeAt.count { brain.cryUntil = DUR + 10 } }
+      var s = Senses(); let gx = cur.x - HOME.x, gy = cur.y - HOME.y, gd = max(1, hypot(gx, gy)), gk = min(1, gd/60)
+      s.gaze = CGPoint(x: gx/gd*gk, y: gy/gd*gk)
+      look = brain.step(now: simT, dt: dt/2, s: s, who: who, attend: .none) }
+    /* the island: the notch at rest, the remark between tSay and tFold, on the app's springs */
+    let ph: Phase = t >= tSay && t < tFold ? .say : .hidden, age = t - tSay
+    let L = islandLayout(ph, text: line)
+    let tg = ph == .hidden ? notch : CGSize(width: max(L.size.width, notch.width + 2*EAR), height: notch.height + L.size.height)
+    let opening = tg.height > size.height, kw: CGFloat = opening ? 200 : 260, cw: CGFloat = opening ? 24 : 26, kh: CGFloat = opening ? 270 : 220, ch: CGFloat = opening ? 19 : 24
+    for _ in 0..<8 { let h = CGFloat(dt)/8
+      vel.width += (kw*(tg.width - size.width) - cw*vel.width)*h; size.width += vel.width*h
+      vel.height += (kh*(tg.height - size.height) - ch*vel.height)*h; size.height += vel.height*h }
+    let near = abs(size.height - tg.height) < max(4, tg.height*0.12) && abs(size.width - tg.width) < max(4, tg.width*0.12)
+    alpha = near && ph != .hidden ? min(1, alpha + CGFloat(dt)*7) : max(0, alpha - CGFloat(dt)*14)
+
+    while !input.isReadyForMoreMediaData { usleep(2000) }
+    var pbo: CVPixelBuffer?
+    if let pool = adaptor.pixelBufferPool { CVPixelBufferPoolCreatePixelBuffer(nil, pool, &pbo) }
+    else { CVPixelBufferCreate(nil, PW, PH, kCVPixelFormatType_32BGRA, [kCVPixelBufferCGImageCompatibilityKey: true, kCVPixelBufferCGBitmapContextCompatibilityKey: true] as CFDictionary, &pbo) }
+    guard let pb = pbo else { print("no pixel buffer at frame", f); exit(1) }
+    CVPixelBufferLockBaseAddress(pb, [])
+    let g = CGContext(data: CVPixelBufferGetBaseAddress(pb), width: PW, height: PH, bitsPerComponent: 8, bytesPerRow: CVPixelBufferGetBytesPerRow(pb),
+                      space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
+    g.translateBy(x: 0, y: CGFloat(PH)); g.scaleBy(x: S, y: -S)
+    g.setFillColor(rgb(0.02, 0.02, 0.025)); g.fill(CGRect(x: 0, y: 0, width: SW, height: FH))
+    /* the bezel carries the warning until the third poke */
+    if t < 3.1 { let a = CGFloat(min(1, t/0.3, (3.1 - t)/0.35))
+      drawText(g, attributed("Don't poke them.", 30, .heavy, NSColor(white: 1, alpha: 0.92*a), center: true), in: CGRect(x: 0, y: Y0*0.5 - 20, width: SW, height: 44)) }
+    g.saveGState(); g.translateBy(x: 0, y: Y0); g.clip(to: CGRect(x: 0, y: 0, width: SW, height: SH))
+    let cm = cam(t)
+    g.translateBy(x: cm.c.x, y: cm.c.y); g.scaleBy(x: cm.z, y: cm.z); g.translateBy(x: -cm.p.x, y: -cm.p.y)
+    /* the desktop and the menu bar; above the bar the lid's black */
+    g.saveGState(); g.clip(to: CGRect(x: -SW, y: 0, width: SW*3, height: SH*2))
+    linearL(g, [hex("#2a2f55"), hex("#151726")], [0, 1], from: .zero, to: CGPoint(x: 0, y: SH))
+    radial(g, [rgb(0.47, 0.39, 0.9, 0.35), rgb(0.47, 0.39, 0.9, 0)], [0, 1], from: CGPoint(x: SW*0.72, y: SH), 10, to: CGPoint(x: SW*0.72, y: SH), SW*0.6)
+    g.restoreGState()
+    g.setFillColor(rgb(0.055, 0.06, 0.095, 0.55)); g.fill(CGRect(x: -SW, y: 0, width: SW*3, height: notch.height))
+    drawText(g, attributed("Finder", 14, .bold, NSColor(white: 1, alpha: 0.86)), in: CGRect(x: 22, y: 9, width: 80, height: 20))
+    let bx = SW - 34
+    g.setStrokeColor(rgb(1, 1, 1, 0.8)); g.setLineWidth(1.4); g.stroke(CGRect(x: bx, y: notch.height/2 - 5, width: 20, height: 10))
+    g.setFillColor(rgb(1, 1, 1, 0.8)); g.fill(CGRect(x: bx + 2, y: notch.height/2 - 3, width: 12, height: 6))
+    /* the roommate in the bar, teleporting into the notch for the remark and back */
+    var tScale: CGFloat = 1, tSquash: CGFloat = 0, tPuff = -1.0
+    if ph == .say { let u = t - tSay
+      if u < 0.05 { tScale = 1 + 0.08*e3(u/0.05) } else if u < 0.14 { let k = e3((u - 0.05)/0.09); tScale = 1.08*(1 - k); tSquash = k } else { tScale = 0 }
+      if u >= 0.1 { tPuff = u - 0.1 } }
+    else if t >= tFold { let u = t - tFold - 0.12; if u < 0 { tScale = 0 } else if u < 0.6 { tScale = popIn(u); tPuff = u } }
+    let eh: CGFloat = 16, fw = eh*2.22
+    if tScale > 0.01 { g.saveGState(); g.translateBy(x: HOME.x, y: HOME.y); g.scaleBy(x: max(0.01, tScale + 0.5*tSquash), y: max(0.01, tScale*(1 - 0.85*tSquash))); g.translateBy(x: -HOME.x, y: -HOME.y)
+      drawFace(g, in: CGRect(x: HOME.x - fw/2, y: HOME.y - eh/2, width: fw, height: eh), look: look, who: who, ink: rgb(1, 1, 1), dark: true); g.restoreGState() }
+    if tPuff >= 0 && tPuff < 0.35 { let kk = CGFloat(tPuff/0.35), dd = 4 + 9*CGFloat(1 - exp(-6*tPuff/0.35)), cols = [rgb(1, 1, 1), FX_SPIN, FX_HEART, rgb(1, 1, 1)]
+      for j in 0..<4 { let a = CGFloat(j)*CGFloat.pi/2 + 0.4; drawSparkle(g, at: CGPoint(x: HOME.x + cos(a)*dd*1.3, y: HOME.y + sin(a)*dd*0.55), r: 2.6*(1 - kk), color: cols[j].copy(alpha: 1 - kk)!) } }
+    /* tears down the screen */
+    for d in drops where t >= d.0 { let u = CGFloat(t - d.0), y = notch.height + 30*u + TEARS.gravity/2*u*u
+      if y < SH*2 { drawDrop(g, at: CGPoint(x: d.1, y: y), r: 4.5, color: FX_TEAR) } }
+    /* the island, with their own face in the remark */
+    let fu = t - tSay - 0.1, faceScale: CGFloat = fu <= 0 ? 0 : fu >= 0.6 ? 1 : CGFloat(1 - exp(-9*fu)*cos(12*fu))
+    g.saveGState(); g.translateBy(x: NX - (size.width + 12)/2, y: 0)
+    paintIsland(g, size: size, phase: ph, text: line, buttons: [], who: who, alpha: alpha, t: t, left: 0, hover: -1, notch: notch, look: look, age: age, faceScale: faceScale)
+    g.restoreGState()
+    /* the pointer, pressing on each poke */
+    let press: CGFloat = pokeAt.contains(where: { abs(t - $0) < 0.08 }) ? 0.82 : 1
+    g.saveGState(); g.translateBy(x: cur.x, y: cur.y); g.scaleBy(x: press, y: press)
+    let arrow = CGMutablePath(); arrow.move(to: .zero); [CGPoint(x: 0, y: 17), CGPoint(x: 4.2, y: 13), CGPoint(x: 7, y: 19.5), CGPoint(x: 9.6, y: 18.4), CGPoint(x: 6.9, y: 12.2), CGPoint(x: 12.4, y: 12.2)].forEach { arrow.addLine(to: $0) }; arrow.closeSubpath()
+    g.setShadow(offset: CGSize(width: 0, height: -1), blur: 3, color: rgb(0, 0, 0, 0.4)); g.addPath(arrow); g.setFillColor(rgb(0, 0, 0)); g.fillPath()
+    g.setShadow(offset: .zero, blur: 0, color: nil); g.addPath(arrow); g.setStrokeColor(rgb(1, 1, 1)); g.setLineWidth(1.3); g.strokePath(); g.restoreGState()
+    g.restoreGState()
+    /* the end card: still sniffling, then they forgive you */
+    if t > tEnd { let a = CGFloat(min(1, (t - tEnd)/0.5)), eu = t - tEnd
+      g.setFillColor(rgb(0.055, 0.06, 0.08, a)); g.fill(CGRect(x: 0, y: 0, width: SW, height: FH))
+      var end = FaceLook(); let hb = Brain(); hb.love(tLove); let heart = hb.heartAmount(t), lu = t - tLove
+      if lu < 0 { for kp in [\FaceLook.l, \FaceLook.r] { end[keyPath: kp].up = 0.3; end[keyPath: kp].py = 0.4; end[keyPath: kp].pupil = 0.33 }
+        end.l.ang = -0.42; end.r.ang = 0.42; end.tear = CGFloat((eu*0.7).truncatingRemainder(dividingBy: 1)) }
+      else if lu < Brain.loveFor { end.l.heart = CGFloat(heart); end.r.heart = CGFloat(heart); end.l.up = who == .gentleman ? -0.55 : -0.25; end.r.up = end.l.up; end.sparkle = CGFloat(eu) }
+      else { end.l.closed = .joy; end.r.closed = .joy; end.sparkle = CGFloat(eu) }
+      if lu >= 0 && lu < 0.35 { end.hop = -CGFloat(sin(lu/0.35 * .pi))*2.5 }
+      g.saveGState(); g.setAlpha(a); let pop = popIn(eu - 0.05), ec = CGPoint(x: SW/2, y: FH*0.36)
+      g.translateBy(x: ec.x, y: ec.y); g.scaleBy(x: pop, y: pop); g.translateBy(x: -ec.x, y: -ec.y)
+      drawFace(g, in: CGRect(x: ec.x - 90, y: ec.y - 40, width: 180, height: 80), look: end, who: who, ink: rgb(1, 1, 1), dark: true); g.restoreGState()
+      drawText(g, attributed("Roomie lives in\nyour menu bar.", 34, .heavy, NSColor(white: 1, alpha: a), center: true), in: CGRect(x: 0, y: FH*0.5, width: SW, height: 90))
+      drawText(g, attributed("Free for Mac\nlesheess.github.io/small-living-things", 15, .semibold, NSColor(white: 1, alpha: 0.7*a), center: true), in: CGRect(x: 0, y: FH*0.5 + 100, width: SW, height: 44)) }
+    if let dir = stills, f % (Int(ProcessInfo.processInfo.environment["ROOMIE_STILLS_EVERY"] ?? "15") ?? 15) == 0, let im = g.makeImage() { writePNG(im, "\(dir)/\(String(format: "%05.2f", t)).png") }
+    CVPixelBufferUnlockBaseAddress(pb, [])
+    if !adaptor.append(pb, withPresentationTime: CMTime(value: CMTimeValue(f), timescale: CMTimeScale(FPS))) { print("append failed at frame", f, String(describing: writer.error)); break }
+  }
+  input.markAsFinished(); let sem = DispatchSemaphore(value: 0); writer.finishWriting { sem.signal() }; sem.wait()
+  guard writer.status == .completed else { print("video:", String(describing: writer.error)); exit(1) }
+  let comp = AVMutableComposition(), va = AVURLAsset(url: vURL), aa = AVURLAsset(url: aURL)
+  let range = CMTimeRange(start: .zero, duration: CMTime(seconds: DUR, preferredTimescale: 600))
+  guard let vt = va.tracks(withMediaType: .video).first, let at = aa.tracks(withMediaType: .audio).first,
+        let cv = comp.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid),
+        let ca = comp.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) else { print("no tracks"); exit(1) }
+  try! cv.insertTimeRange(range, of: vt, at: .zero); try! ca.insertTimeRange(range, of: at, at: .zero)
+  try? FileManager.default.removeItem(at: out)
+  let ex = AVAssetExportSession(asset: comp, presetName: AVAssetExportPresetHighestQuality)!
+  ex.outputURL = out; ex.outputFileType = .mp4
+  let s2 = DispatchSemaphore(value: 0); ex.exportAsynchronously { s2.signal() }; s2.wait()
+  try? FileManager.default.removeItem(at: base)
+  print("wrote", args[i + 1], ex.status == .completed ? "" : "\(String(describing: ex.error))"); exit(0)
+}
 if let i = args.firstIndex(of: "--video"), i + 1 < args.count {
   /* the film for the launch, drawn by the app itself frame by frame: a close-up of a MacBook's menu bar, the walk nudge
      teleporting out of the bar into the notch, "Going" clicked, two minutes later the roommate catches you, and an end card.
