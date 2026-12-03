@@ -15,10 +15,11 @@
    into what they have to say. Ignore it and they get pushy; after a few
    minutes they give up and try later.
    Between nudges they only live: follow the pointer, blink, get dizzy when
-   you shake the mouse, wince when poked and cry on the third poke, sweat
+   you shake the mouse, giggle when poked, frown when it goes on and cry on the fifth poke,
+   close their eyes in bliss when you stroke them with the pointer, sweat
    when the Mac runs hot, droop when the battery is low, and a heart falls
    when you come back. Tears, a heart and a z fall down the screen.
-   Right-click for the only menu: who lives here, Open at Login, Quit.
+   Right-click for the only menu: who lives here, their name, Open at Login, Quit.
    What they read: the clock, seconds since any input, the pointer, battery,
    heat. Nothing on the screen, nothing typed, no network.
    Build: ./build.sh   Faces and island: Roomie --render out.png
@@ -698,7 +699,7 @@ func signature(_ f: FaceLook, fine k: CGFloat = 1) -> [Int] {
     var c = 0; if let k = e.closed { switch k { case .blink: c = 1; case .sleep: c = 2; case .joy: c = 3; case .wince: c = 4; case .cry: c = 5 } }
     if c != 0 { return [c] }
     return [Int((e.px*30*k).rounded()), Int((e.py*30*k).rounded()), Int(e.pupil*40*k), Int((e.up*36*k).rounded()), Int((e.ang*16*k).rounded()),
-            Int(e.spiral*16*k), e.spiral > 0.05 ? Int(e.spin*6*k) : 0, Int(e.scale*80*k), Int(e.heart*48*k)] }
+            Int(e.spiral*16*k), e.spiral > 0.05 ? Int(e.spin*6*k) : 0, Int(e.scale*80*k), Int(e.heart*48*k), Int((e.low*30*k).rounded())] }
   return q(f.l) + [-1] + q(f.r) + [f.tear.map { Int($0*60*k) } ?? -1, f.sweat.map { Int($0*60*k) } ?? -1, Int((f.hop*4*k).rounded()), Int((f.squash*40*k).rounded()), f.sparkle.map { Int($0*20*k) } ?? -1, f.battery.map { Int($0*8) } ?? -1, f.zzz.map { Int($0*12*k) } ?? -1,
                                    Int((f.tilt*120*k).rounded()), Int((f.dx*4*k).rounded()), f.beat.map { Int($0*f.beatLen*30*k) } ?? -1]
 }
@@ -752,7 +753,7 @@ func writePNG(_ img: CGImage, _ path: String) { let rep = NSBitmapImageRep(cgIma
 // MARK: - what they say
 
 enum Kind { case eyes, move, late, hello }
-enum Reaction { case back, cry, dizzy, battery, hot, music }
+enum Reaction { case back, cry, dizzy, battery, hot, music, pet }
 struct Card { var kind: Kind; var text: String; var buttons: [String]; var acts: [String] = [] }   /* acts: what each button does (far, walk, later, night) */
 
 func clockText(_ d: Date = Date()) -> String { let f = DateFormatter(); f.dateFormat = "H:mm"; return f.string(from: d) }
@@ -831,8 +832,14 @@ enum Lines {
     case .hot: return pick("hot", who, ["Is it warm in here, or is it you?", "Phew. Someone's working hard.", "I'm melting, darling."],
                                      ["Rather warm in here, isn't it?", "One is perspiring. The Mac is hot.", "Shall we let it cool a little?"])
     case .music: return music(who, artist: nil)
+    case .pet: return pick("pet", who, ["Mmm. Don't stop, darling.", "A little to the left. Perfect.", "Oh, that's nice.", "Purr. Yes, I said purr."],
+                                     ["Most agreeable, thank you.", "Ah. That is rather pleasant.", "I could get used to this.", "Splendid. Do carry on."])
     }
   }
+  /* 0.10 (Vika: "can I give them a name?"): you name them, they try it on */
+  static func named(_ who: Who, _ n: String) -> String { pick("named", who,
+    ["\(n)? I love it, darling.", "\(n). Yes, that's me.", "\(n). Say it again."],
+    ["\(n). A fine name. I accept.", "\(n). It has a certain ring to it.", "\(n). Very good. I shall answer to it."]) }
   /* a song comes on after a quiet while: one light line, with the artist when the player says who it is */
   static func music(_ who: Who, artist a0: String?) -> String {
     if let a = a0, a.count <= 26 {
@@ -1102,9 +1109,25 @@ final class Brain {
   var tgt = [CGPoint.zero, CGPoint.zero], micro = CGPoint.zero, nextMicro = 0.0
   static let awayAfter = 300.0
 
-  var pokeAt = -100.0
-  func poke(_ t: Double) { winceUntil = t + 0.9; pokeAt = t; happyUntil = 0
-    pokes = pokes.filter { t - $0 < 30 } + [t]; if pokes.count >= 3 { cryUntil = t + 0.9 + TEARS.cryFor; pokes.removeAll() } }
+  /* 0.10 (Vika: "when you poke them, they only cry"): a poke climbs a ladder. One or two: they are ticklish and giggle.
+     Three: a squint, eyes on you. Four: a frown and a shake of the head. Five within 30 s: tears */
+  var pokeAt = -100.0, giggleUntil = 0.0, grumpUntil = 0.0, grumpHard = false
+  static let cryAt = 5
+  func poke(_ t: Double) { pokeAt = t; happyUntil = 0; petTotal = 0
+    pokes = pokes.filter { t - $0 < 30 } + [t]
+    switch pokes.count {
+    case 1, 2: winceUntil = t + 0.14; giggleUntil = t + (pokes.count == 1 ? 1.0 : 1.3); grumpUntil = 0
+    case 3: winceUntil = t + 0.14; giggleUntil = 0; grumpUntil = t + 1.8; grumpHard = false
+    case Brain.cryAt...: cry(t)
+    default: winceUntil = t + 0.14; giggleUntil = 0; grumpUntil = t + 2.2; grumpHard = true } }
+  func cry(_ t: Double) { winceUntil = t + 0.9; pokeAt = t; giggleUntil = 0; grumpUntil = 0; cryUntil = t + 0.9 + TEARS.cryFor; pokes.removeAll() }
+  /* stroked with the pointer (back and forth over them): eyes shut in bliss, leaning into it; a long stroke ends in hearts.
+     It also makes up for pokes, and dries tears */
+  var petUntil = 0.0, petTotal = 0.0, petDir = 0.0, petLean = 0.0, lastPetLove = -1e9, petLoved = false, demoPetUntil = 0.0
+  func pet(_ t: Double, dt: Double, dir: Double) {
+    if t > petUntil + 1.5 { petTotal = 0 }
+    petUntil = t + 0.4; petTotal += dt; petDir = dir; pokes.removeAll(); grumpUntil = 0
+    if cryUntil > t { cryUntil = t } }
 
   /* the Playground can make them feel things on purpose, for a few seconds */
   var demoHotUntil = 0.0, demoSleepUntil = 0.0, demoHungryUntil = 0.0
@@ -1115,6 +1138,9 @@ final class Brain {
     if t < demoSleepUntil { s.idle = Brain.awayAfter + 120 }
     if t < demoHotUntil { s.hot = true }
     if t < demoHungryUntil { s.battery = 14; s.charging = false }
+    if t < demoPetUntil { pet(t, dt: dt, dir: sin(t*5.5) > 0 ? 1 : -1) }
+    /* the stroking stops: after a good long one, hearts (at most once a minute) */
+    if t > petUntil && petTotal > 0 { if petTotal > 1.8 && t - lastPetLove > 60 { lastPetLove = t; love(t + 0.1); sparkleUntil = t + 3; petLoved = true }; petTotal = 0 }
     if s.beat != nil { s.idle = max(0, s.idle - 600) }                           /* a song on: they stay up dancing ten minutes longer */
     if s.idle > Brain.awayAfter { asleep = true; away = s.idle }
     else if asleep { asleep = false; startleUntil = t + 0.35; love(t + 0.35); happyUntil = loveAt + Brain.loveFor + min(3, 0.8 + away/1200); cameBack = true }
@@ -1130,6 +1156,9 @@ final class Brain {
     let heart = heartAmount(t)
     let happy = t < happyUntil && !startled && !sad && heart == 0
     let suspect = t < suspectUntil && !sad && !asleep && heart == 0
+    let petting = t < petUntil && !asleep && heart == 0
+    let giggle = t < giggleUntil && t - pokeAt > 0.12 && !sad && heart == 0
+    let grump = t < grumpUntil && !sad && !asleep && heart == 0 && !suspect
     if t > nextBlink { blinkUntil = t + (night > 0 ? 0.3 : 0.13)
       /* she flutters: now and then a second blink right after the first */
       if who == .madam && Double.random(in: 0...1) < 0.35 { flutterAt = blinkUntil + 0.12 }
@@ -1145,7 +1174,7 @@ final class Brain {
     let wide = startled || hot > 0.5 || insisting
     /* she darts and keeps glancing about; he moves his eyes only for something worth it, slowly */
     var (K, C, lazy, microEvery, microSize) = who == .madam ? (150.0, 9.0, 0.03, 0.9, 0.05) : (55.0, 7.2, 0.14, 2.6, 0.03)
-    if suspect { K = 90; C = 13; lazy = 0; microSize = 0 }                          /* even he keeps his eyes on you now */
+    if suspect || grump { K = 90; C = 13; lazy = 0; microSize = 0 }                          /* even he keeps his eyes on you now */
     if t > nextMicro { micro = CGPoint(x: CGFloat.random(in: -1...1)*CGFloat(microSize), y: CGFloat.random(in: -1...1)*CGFloat(microSize)*0.7)
       nextMicro = t + microEvery*Double.random(in: 0.6...1.4) }
     let near = 1 - min(1, Double(hypot(s.gaze.x, s.gaze.y)))
@@ -1156,14 +1185,14 @@ final class Brain {
       let L = 0.68
       var tx = Double(s.gaze.x)*L, ty = Double(s.gaze.y)*L
       if dz > 0.5 { let a = t*8*(i == 0 ? 1 : -1) + Double(i)*2; tx = cos(a)*L; ty = sin(a)*L }
-      else if suspect { let g = max(0.001, Double(hypot(s.gaze.x, s.gaze.y))); tx = Double(s.gaze.x)/g*L*0.92; ty = Double(s.gaze.y)/g*L*0.55 }   /* hard on you, whatever else is on */
+      else if suspect || grump { let g = max(0.001, Double(hypot(s.gaze.x, s.gaze.y))); tx = Double(s.gaze.x)/g*L*0.92; ty = Double(s.gaze.y)/g*L*0.55 }   /* hard on you, whatever else is on */
       else if far { tx = -L*0.55; ty = -L*0.75 }                                   /* looking out of a window far away */
       else if card { if let d = s.islandDir { tx = Double(d.x)*L; ty = Double(d.y)*L } else { tx = 0; ty = L*0.92 } }   /* reading what they said */
       else if hintAge >= 0 && !insisting { if (hintAge.truncatingRemainder(dividingBy: 2.6)) < 1.2 { if let d = s.islandDir { tx = Double(d.x)*L; ty = Double(d.y)*L } else { tx = 0; ty = L*0.95 } } }   /* psst: glancing down at it */
       else if sad { tx = -tx*0.6; ty = L*0.55 }
       else if hungry > 0.3 && t.truncatingRemainder(dividingBy: 5) < 1.6 { tx = L*0.95; ty = L*0.15 }   /* a worried look across at the battery in the bar */
       else if drowsy > 0.6 || night > 0 && s.idle > 20 { tx *= 0.35; ty = L*0.6 }
-      let free = attend.isNone && dz <= 0.5 && !sad && !suspect && !(hungry > 0.3 && t.truncatingRemainder(dividingBy: 5) < 1.6)
+      let free = attend.isNone && dz <= 0.5 && !sad && !suspect && !grump && !(hungry > 0.3 && t.truncatingRemainder(dividingBy: 5) < 1.6)
       if free { if hypot(CGFloat(tx) - tgt[i].x, CGFloat(ty) - tgt[i].y) > CGFloat(lazy) {
           /* a long look across: people blink on the way */
           if i == 0 && hypot(CGFloat(tx) - tgt[i].x, CGFloat(ty) - tgt[i].y) > 0.6 && t > blinkUntil + 0.6 { blinkUntil = t + 0.12 }
@@ -1181,18 +1210,26 @@ final class Brain {
       var upT = max(drowsy*0.78, night*0.4, sorry*0.3, dz*(i == 0 ? 0.16 : 0.05))
       if wide { upT = 0 }
       if suspect { upT = who == .madam ? 0.3 : 0.2 }                             /* narrowed, lids flat, a touch tilted in */
-      let angT = suspect ? (i == 0 ? 1 : -1)*0.05 : (i == 0 ? -1 : 1)*sorry*0.42
-      let k = min(1, dt*(suspect ? 6 : 14)); up[i] += (upT - up[i])*k; ang[i] += (angT - ang[i])*k
+      if grump { upT = who == .gentleman ? (grumpHard ? 0.1 : 0.04) : (grumpHard ? 0.3 : 0.2) }   /* his lids are heavy already */  /* poked once too often: a squint, then a frown */
+      let angT = grump ? (i == 0 ? 1 : -1)*(grumpHard ? 0.2 : 0.08) : suspect ? (i == 0 ? 1 : -1)*0.05 : (i == 0 ? -1 : 1)*sorry*0.42
+      let k = min(1, dt*(suspect ? 6 : grump ? 18 : 14)); up[i] += (upT - up[i])*k; ang[i] += (angT - ang[i])*k
       e.up = CGFloat(up[i]); e.ang = CGFloat(ang[i])
+      if grump { e.low = CGFloat(min(1, (t - pokeAt)/0.15))*(grumpHard ? 0.42 : 0.3)*(who == .gentleman ? 0.6 : 1) }
       e.spiral = CGFloat(dz); e.spin = CGFloat(t*7*(i == 0 ? 1 : -1))
       if heart > 0 { e.heart = CGFloat(heart); e.up = who == .gentleman ? -0.55 : -0.25 }   /* even he opens his eyes for this */
-      if wince { if t - pokeAt < 0.14 { e.closed = .blink } } else if asleep { e.closed = .sleep } else if happy { e.closed = .joy } else if t < blinkUntil && !wide && heart == 0 && !suspect { e.closed = .blink }
+      if wince { if t - pokeAt < 0.14 { e.closed = .blink } } else if asleep { e.closed = .sleep } else if happy || giggle || petting { e.closed = .joy } else if t < blinkUntil && !wide && heart == 0 && !suspect { e.closed = .blink }
       if i == 0 { f.l = e } else { f.r = e }
     }
     if crying { f.tear = CGFloat((t*0.7).truncatingRemainder(dividingBy: 1)) }
     let pu = t - pokeAt; if pu >= 0 && pu < 0.9 && !crying { f.squash = CGFloat(exp(-6*pu)*cos(14*pu)) }
+    /* the giggle shakes them in little hops; the frown shakes the head: no */
+    if giggle { let g = t - pokeAt - 0.12; f.hop = -CGFloat(abs(sin(g*Double.pi*7))*1.3*exp(-1.6*g)) }
+    if grump && grumpHard { let g = t - pokeAt - 0.2; if g > 0 && g < 0.9 { f.dx = CGFloat(sin(g*Double.pi*2*3.3)*1.8*(1 - g/0.9)) } }
+    /* stroked: they lean into your hand and follow it a little */
+    petLean += ((petting ? petDir : 0) - petLean)*min(1, dt*6)
+    if abs(petLean) > 0.01 { f.tilt = CGFloat(0.09*petLean); f.dx = CGFloat(0.8*petLean) }
     /* stars: in love, glad, or just pleased with you */
-    if !crying && (heart > 0 || happy || t < sparkleUntil) { f.sparkle = CGFloat(t.truncatingRemainder(dividingBy: 1000)) }
+    if !crying && (heart > 0 || happy || giggle || petting || t < sparkleUntil) { f.sparkle = CGFloat(t.truncatingRemainder(dividingBy: 1000)) }
     if hot > 0.5 { f.sweat = CGFloat((t*0.5).truncatingRemainder(dividingBy: 1)) }
     if hungry > 0.3 && !asleep { f.battery = CGFloat((t*0.7).truncatingRemainder(dividingBy: 1)) }
     if asleep { f.zzz = CGFloat(t.truncatingRemainder(dividingBy: 1000)) }
@@ -1200,7 +1237,7 @@ final class Brain {
     let lu = t - loveAt; if lu >= 0 && lu < 0.35 { f.hop = -CGFloat(sin(lu/0.35 * .pi))*2.5 }      /* a little jump as the hearts pop */
     if insisting { let ph = t.truncatingRemainder(dividingBy: 2.2); f.hop = ph < 0.8 ? -CGFloat(abs(sin(ph*Double.pi*2.5)))*3 : 0 }
     /* a song is on: they dance, unless something else has their attention */
-    let canDance = s.beat != nil && !asleep && drowsy < 0.6 && !sad && !wince && dz <= 0.5 && !suspect && heart == 0 && attend.isNone && !wide
+    let canDance = s.beat != nil && !asleep && drowsy < 0.6 && !sad && !wince && !giggle && !grump && !petting && dz <= 0.5 && !suspect && heart == 0 && attend.isNone && !wide
     if let b = s.beat { danceBeat = b; danceSure = s.beatSure; dancePeriod = s.beatLen } else { danceBeat += dt/max(0.25, dancePeriod) }
     danceAmt += ((canDance ? 1 : 0) - danceAmt)*min(1, dt*(canDance ? 2.5 : 4))
     if danceAmt > 0.002 {
@@ -1210,7 +1247,7 @@ final class Brain {
   }
   func busy(_ t: Double) -> Bool {
     if danceAmt > 0.002 || dizzy > 0.02 || hot > 0.02 || hungry > 0.02 || crying || insisting || asleep || t < max(demoHotUntil, demoSleepUntil, demoHungryUntil) + 1 { return true }
-    if t < max(happyUntil, winceUntil, startleUntil, cryUntil, suspectUntil, loveAt + Brain.loveFor) + 0.3 || t < blinkUntil + 0.15 || flutterAt > 0 { return true }
+    if t < max(happyUntil, winceUntil, startleUntil, cryUntil, suspectUntil, loveAt + Brain.loveFor, giggleUntil, grumpUntil, petUntil, demoPetUntil) + 0.3 || t < blinkUntil + 0.15 || flutterAt > 0 { return true }
     return hypot(v[0].x, v[0].y) > 0.05 || hypot(v[1].x, v[1].y) > 0.05 }
 }
 
@@ -2155,6 +2192,27 @@ if let i = args.firstIndex(of: "--extra"), i + 1 < args.count {
         drawFace(g, in: CGRect(x: 30 + CGFloat(k)*245 + 160, y: CGFloat(row)*150 + 60, width: 16*2.22, height: 16), look: l.1, who: l.0, ink: dark ? rgb(1, 1, 1) : rgb(0, 0, 0), dark: dark) } } }
   writePNG(img, args[i + 1]); exit(0)
 }
+if let i = args.firstIndex(of: "--pokes"), i + 1 < args.count {
+  /* 0.10: the poke ladder and a stroke, as a filmstrip from the real Brain: one row per moment, frames 0.1 s apart */
+  let rows: [(String, [Double], Double, Double)] = [("poke 1", [0.2], 0, 1.4), ("poke 3", [0.2, 0.25, 0.3], 0, 1.8), ("poke 4", [0.2, 0.25, 0.3, 0.35], 0, 1.8),
+                                                    ("poke 5", [0.2, 0.25, 0.3, 0.35, 0.4], 0, 1.8), ("pet", [], 0.2, 3.2)]
+  let who: Who = args.count > i + 2 && args[i + 2] == "gentleman" ? .gentleman : .madam
+  let n = 15, fw: CGFloat = 120, fh: CGFloat = 70
+  let img = bitmap(CGSize(width: fw*CGFloat(n), height: fh*CGFloat(rows.count))) { g in
+    g.setFillColor(rgb(0.12, 0.12, 0.14)); g.fill(CGRect(x: 0, y: 0, width: fw*CGFloat(n), height: fh*CGFloat(rows.count)))
+    for (r, row) in rows.enumerated() {
+      let b = Brain(); b.nextBlink = 1e9; var t = 0.0, k = 0, pi = 0
+      let start = row.1.last ?? row.2, dt = 1.0/60
+      if row.2 > 0 { b.demoPetUntil = row.2 + 2.4 }
+      while k < n { if pi < row.1.count && t >= row.1[pi] { b.poke(t); pi += 1 }
+        var s = Senses(); s.gaze = CGPoint(x: -0.3, y: 0.6)
+        let f = b.step(now: t, dt: dt, s: s, who: who, attend: .none); t += dt
+        let ft = start + Double(k)*row.3/Double(n - 1)
+        if t >= ft { drawFace(g, in: CGRect(x: fw*CGFloat(k) + 12, y: fh*CGFloat(r) + 14, width: fw - 24, height: (fw - 24)/2.22), look: f, who: who, ink: rgb(1, 1, 1), dark: true); k += 1 } }
+      drawText(g, attributed(row.0, 10, .semibold, NSColor(white: 1, alpha: 0.5)), in: CGRect(x: 4, y: fh*CGFloat(r) + 2, width: 80, height: 14)) }
+  }
+  writePNG(img, args[i + 1]); exit(0)
+}
 if let i = args.firstIndex(of: "--tele"), i + 1 < args.count {
   /* the teleport in the menu bar, frame by frame: leaving (swell, squeeze, puff) and coming back (pop, puff) */
   let frames: [(CGFloat, CGFloat, Double)] = [(1, 0, -1), (1.1, 0, -1), (0.7, 0.55, -1), (0.15, 0.95, 0.05), (0, 0, 0.2), (0, 0, 0.4), (0.6, 0, 0.08), (1.12, 0, 0.2), (1, 0, 0.45)]
@@ -2178,7 +2236,7 @@ if let i = args.firstIndex(of: "--say"), i + 1 < args.count {
       let text = Lines.react(row.1, row.0), L = islandLayout(.say, text: text), w = max(L.size.width, notch.width + 2*EAR)
       var look = FaceLook()
       switch row.1 { case .back: look.l.heart = 1.1; look.r.heart = 1.1; case .cry: look.tear = 0.3; look.l.ang = -0.42; look.r.ang = 0.42; look.l.up = 0.3; look.r.up = 0.3
-                     case .dizzy: look.l.spiral = 1; look.r.spiral = 1; case .hot: look.sweat = 0.5; case .battery: break; case .music: look.l.closed = .joy; look.r.closed = .joy }
+                     case .dizzy: look.l.spiral = 1; look.r.spiral = 1; case .hot: look.sweat = 0.5; case .battery: break; case .music, .pet: look.l.closed = .joy; look.r.closed = .joy }
       g.saveGState(); g.translateBy(x: (W - w - 12)/2, y: RH*CGFloat(k) + 10)
       paintIsland(g, size: CGSize(width: w, height: notch.height + L.size.height), phase: .say, text: text, buttons: [], who: row.0, alpha: 1, t: 1, left: 0, hover: -1, notch: notch, look: look, age: k == 0 ? 0.5 : k == 1 ? 0.85 : 99)
       g.restoreGState() } }
@@ -2529,7 +2587,8 @@ final class Playground {
     let acts: [(String, () -> Void)] = [
       ("Hearts", { app.brain.love(now()); app.say(.back, now: now()) }),
       ("Poke", { app.brain.poke(now()) }),
-      ("Cry", { let t = now(); for _ in 0..<3 { app.brain.poke(t) } }),
+      ("Cry", { app.brain.cry(now()) }),
+      ("Pet", { app.brain.demoPetUntil = now() + 2.4 }),
       ("Dizzy", { app.brain.dizzy = 1.7 }),
       ("Sweat", { app.brain.demoHotUntil = now() + 5; app.say(.hot, now: now()) }),
       ("Low battery", { app.brain.demoHungryUntil = now() + 5; app.say(.battery, now: now()) }),
@@ -2556,11 +2615,12 @@ final class Playground {
   func stop() { steps.forEach { $0.cancel() }; steps = [] }
   func playAll(_ app: App, _ acts: [(String, () -> Void)]) {
     stop()
-    let gaps: [Double] = [3, 1.6, 6.5, 5, 5.5, 5.5, 8, 9, 12, 15]                /* how long each one is given before the next */
+    /* one per button: Hearts, Poke, Cry, Pet, Dizzy, Sweat, Low battery, Sleep, Break, Walk, Chime, Caught, Dance */
+    let gaps: [Double] = [3, 1.6, 6.5, 6.5, 5, 5.5, 5.5, 8, 9, 12, 3, 15, 8]
     var at = 0.0
     for (i, a) in acts.enumerated() {
       let w = DispatchWorkItem { a.1(); app.wake() }; steps.append(w)
-      DispatchQueue.main.asyncAfter(deadline: .now() + at, execute: w); at += gaps[i] }
+      DispatchQueue.main.asyncAfter(deadline: .now() + at, execute: w); at += gaps[min(i, gaps.count - 1)] }
   }
 }
 
@@ -2639,13 +2699,13 @@ final class App: NSObject, NSApplicationDelegate {
     if CommandLine.arguments.contains("--playground") { DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.playground.show() } }
     /* for trying effects by hand: `pkill -USR1 Roomie` shows the hearts, `-USR2` makes them cry, `-INFO` shows a nudge */
     for (sig, act) in [(SIGUSR1, { [weak self] in guard let s = self else { return }; s.brain.love(CACurrentMediaTime()); s.movedAt = CACurrentMediaTime() }),
-                       (SIGUSR2, { [weak self] in guard let s = self else { return }; let t = CACurrentMediaTime(); for _ in 0..<3 { s.brain.poke(t) }; s.movedAt = t }),
+                       (SIGUSR2, { [weak self] in guard let s = self else { return }; let t = CACurrentMediaTime(); s.brain.cry(t); s.movedAt = t }),
                        (SIGINFO, { [weak self] in self?.demoNudge(); self?.wake() }),
                        (SIGHUP, { [weak self] in self?.caught(CACurrentMediaTime()) })] as [(Int32, () -> Void)] {
       signal(sig, SIG_IGN); let src = DispatchSource.makeSignalSource(signal: sig, queue: .main); src.setEventHandler(handler: act); src.resume(); signals.append(src) }
     let h = NSStatusBar.system.thickness
     item = NSStatusBar.system.statusItem(withLength: EyesView.eyeH*2.22 + 10); _ = h
-    if let b = item.button { b.imagePosition = .imageOnly; b.toolTip = "Roomie"
+    if let b = item.button { b.imagePosition = .imageOnly; b.toolTip = (who.flatMap { name($0) }) ?? "Roomie"
       /* the face is a layer; a clear image of its size tells macOS how big the button really is, or the copy of the menu bar on another display cuts it */
       b.image = NSImage(size: NSSize(width: EyesView.eyeH*2.22 + 10, height: 22), flipped: false) { _ in true }
       b.wantsLayer = true; faceLayer.frame = b.bounds; faceLayer.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]
@@ -2682,15 +2742,19 @@ final class App: NSObject, NSApplicationDelegate {
     default: coach.later(now: now); island.go(.message, note: Lines.later(w), now: now)
     }
   }
-  func choose(_ w: Who) { who = w; defaults.set(w.rawValue, forKey: "who")
+  func choose(_ w: Who) { who = w; defaults.set(w.rawValue, forKey: "who"); showName()
     let now = CACurrentMediaTime(); island.go(.message, note: Lines.card(.hello, w).text, now: now); island.messageEnd = now + 5; cheer(now); brain.love(now + 0.6) }
   /* pleased with you: stars out of the face in the card, and twinkles round the eyes in the bar */
   /* a passing remark from the notch, for the rare moments: not on calls, not in the quiet hour, never over a nudge, at most every two minutes */
+  var sayAt: (Double, String)? = nil                               /* a line held back until the hearts are over */
+  var strokeDir = 0.0, strokeRun = 0.0, strokeRevs: [Double] = []
   var lastSay = -1e9, lastCry = 0.0, wasDizzy = false, saidBattery = false, lastHot = -1e9, wasHot = false
   @discardableResult func say(_ r: Reaction, now: Double, text: String? = nil, force: Bool = false) -> Bool {
     guard let w = who, island.phase == .hidden, !quiet, force || now - lastSay > (playground.visible ? 3 : 120) else { return false }
     lastSay = now; island.go(.say, note: text ?? Lines.react(r, w), now: now); return true }
   func reactions(now: Double) {
+    if brain.petLoved { brain.petLoved = false; if let w = who { sayAt = (now + Brain.loveFor + 0.1, Lines.react(.pet, w)) } }
+    if let p = sayAt, now >= p.0 { if say(.pet, now: now, text: p.1, force: true) || now - p.0 > 8 { sayAt = nil } }
     if brain.cameBack { say(.back, now: now) }
     if brain.cryUntil > lastCry + 0.5 && brain.cryUntil > now { lastCry = brain.cryUntil; say(.cry, now: now) }
     let dz = brain.dizzy > 0.9; if dz && !wasDizzy { say(.dizzy, now: now) }; wasDizzy = dz
@@ -2750,8 +2814,11 @@ final class App: NSObject, NSApplicationDelegate {
   func showMenu() {
     let m = NSMenu()
     for (title, w) in [("Madam lives here", Who.madam), ("The Gentleman lives here", .gentleman)] {
-      let it = NSMenuItem(title: title, action: #selector(pick(_:)), keyEquivalent: ""); it.target = self; it.representedObject = w.rawValue
+      let it = NSMenuItem(title: name(w).map { "\($0) lives here" } ?? title, action: #selector(pick(_:)), keyEquivalent: ""); it.target = self; it.representedObject = w.rawValue
       it.state = who == w ? .on : .off; m.addItem(it) }
+    if let w = who {
+      let nt = name(w).map { "Rename \($0)…" } ?? (w == .madam ? "Give Her a Name…" : "Give Him a Name…")
+      let ni = NSMenuItem(title: nt, action: #selector(askName), keyEquivalent: ""); ni.target = self; m.addItem(ni) }
     m.addItem(.separator())
     let qt: String = { if let u = quietUntil, Date() < u { return "Quiet until \(clockText(u))" }; return "Quiet for an Hour" }()
     /* Nudges: how much care, for good; Quiet below is just for now */
@@ -2792,6 +2859,24 @@ final class App: NSObject, NSApplicationDelegate {
         NSApp.activate(ignoringOtherApps: true); a.runModal() } }
     else { listen(false) } }
   @objc func toggleQuiet() { if let u = quietUntil, Date() < u { quietUntil = nil } else { quietUntil = Date().addingTimeInterval(3600) } }
+  /* their name, if you gave them one; each roommate keeps their own */
+  func name(_ w: Who) -> String? { let n = defaults.string(forKey: "name.\(w.rawValue)") ?? ""; return n.isEmpty ? nil : n }
+  func showName() { item.button?.toolTip = who.flatMap { name($0) } ?? "Roomie" }
+  @objc func askName() {
+    guard let w = who else { return }
+    let she = w == .madam, a = NSAlert(), field = NSTextField(frame: NSRect(x: 0, y: 0, width: 240, height: 24))
+    a.messageText = she ? "What's her name?" : "What's his name?"
+    a.informativeText = she ? "Madam will answer to it." : "The Gentleman will answer to it."
+    field.stringValue = name(w) ?? ""; field.placeholderString = she ? "Madam" : "The Gentleman"
+    a.accessoryView = field; a.addButton(withTitle: "Done"); a.addButton(withTitle: "Cancel")
+    a.window.initialFirstResponder = field
+    NSApp.activate(ignoringOtherApps: true)
+    guard a.runModal() == .alertFirstButtonReturn else { return }
+    let n = String(field.stringValue.components(separatedBy: .newlines).joined(separator: " ").trimmingCharacters(in: .whitespaces).prefix(24))
+    let was = name(w); defaults.set(n, forKey: "name.\(w.rawValue)"); showName()
+    guard !n.isEmpty, n != was else { return }
+    let now = CACurrentMediaTime(); brain.love(now + 0.3); brain.sparkleUntil = now + 3.5; wake()
+    sayAt = (now + 0.3 + Brain.loveFor + 0.1, Lines.named(w, n)) }
   @objc func pick(_ s: NSMenuItem) { if let r = s.representedObject as? String, let w = Who(rawValue: r), w != who { choose(w) } }
   @objc func toggleLogin() {
     do { if SMAppService.mainApp.status == .enabled { try SMAppService.mainApp.unregister() } else { try SMAppService.mainApp.register() } }
@@ -2867,11 +2952,20 @@ final class App: NSObject, NSApplicationDelegate {
       s.gaze = CGPoint(x: dx/dist*k, y: dy/dist*k) }
     if island.showing, let w = item.button?.window { let c = island.center, dx = c.x - w.frame.midX, dy = w.frame.midY - c.y, d = max(1, hypot(dx, dy))
       s.islandDir = CGPoint(x: dx/d, y: dy/d) }
-    let vx = Double(here.x - lastMouse.x)/max(0.001, dt); lastMouse = here
+    /* stroking: the pointer going back and forth over them, no button held. Crossing them on the way somewhere never counts */
+    let mdx = Double(here.x - lastMouse.x)
+    if let w = item.button?.window, w.frame.insetBy(dx: -4, dy: -4).contains(here), NSEvent.pressedMouseButtons == 0, island.phase == .hidden || island.phase == .say {
+      if abs(mdx) > 0.3 { let d = mdx > 0 ? 1.0 : -1.0
+        if d != strokeDir { if strokeRun > 4 { strokeRevs.append(now) }; strokeDir = d; strokeRun = 0 }
+        strokeRun += abs(mdx) }
+      strokeRevs = strokeRevs.filter { now - $0 < 1.4 }
+      if strokeRevs.count >= 2 && now - movedAt < 0.3 { brain.pet(now, dt: dt, dir: strokeDir) }
+    } else { strokeRevs.removeAll(); strokeRun = 0 }
+    let vx = mdx/max(0.001, dt); lastMouse = here
     let sg = abs(vx) > 1300 ? (vx > 0 ? 1.0 : -1.0) : 0
     if sg != 0 && sg != sign { if sign != 0 { reversals.append(now) }; sign = sg }
     reversals = reversals.filter { now - $0 < 0.9 }
-    if reversals.count >= 4 && sg != 0 { s.shake = 0.07 }
+    if reversals.count >= 4 && sg != 0 && now >= brain.petUntil { s.shake = 0.07 }
     clicks = clicks.filter { now - $0 < 1.5 }
     if clicks.count >= 8 { s.rage = true; clicks.removeAll() }
     let attend: Attend
