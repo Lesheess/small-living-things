@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lab: the MacBook in three.js</title>
+<link rel="stylesheet" href="../../site/style.css">
+<style>
+/* Lab, 2026-12-03: the first screen in real 3D (site/hero3d.js, three.js in site/vendor/three). */
+.mac [data-mac3d]{ position:absolute; inset:0; }
+.mac [data-mac3d] canvas{ position:absolute; inset:0; width:100%; height:100%; display:block; }
+.mac [data-mac3d] canvas + canvas{ pointer-events:none; }
+.after{ min-height:100vh; padding:120px 20px 200px; text-align:center; color:var(--dim); }
+</style>
+<script type="importmap">{ "imports": { "three": "../../site/vendor/three/three.module.js" } }</script>
+</head>
+<body>
+<header class="bar">
+  <a class="home" href="../../site/">Small Living Things</a>
+  <a href="#install">Install</a>
+  <span class="gap"></span>
+  <canvas data-roomie></canvas>
+  <time data-clock></time>
+</header>
+<canvas id="rain" aria-hidden="true"></canvas>
+<main>
+  <section class="mac" aria-label="Roomie lives in your menu bar">
+    <div class="stick">
+      <div data-mac3d role="img" aria-label="A MacBook on a desk, almost shut. They live inside: now and then they lift the lid and look out. As you scroll they push it open and jump into the menu bar."></div>
+      <div class="intro">
+        <h1>Roomie lives in your menu bar.</h1>
+        <span class="cue">Scroll to open
+          <svg width="12" height="14" viewBox="0 0 12 14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 1v11M1.5 7.5 6 12l4.5-4.5"/></svg></span>
+      </div>
+      <div class="outro">
+        <p class="lead">A pair of eyes that <b>keeps you company</b>, and keeps an eye on you.</p>
+        <div class="get">
+          <a class="btn" href="../../site/roomie/Roomie.zip" download>Download for Mac</a>
+          <button class="share" type="button" data-share>Send the link to my Mac</button>
+          <button class="play" type="button" data-play aria-pressed="false"><b aria-hidden="true">♪</b> <span>Put a song on</span></button>
+        </div>
+        <span class="small">Free · no network · no permissions needed<br>Version 0.10 · 1 MB · macOS 13 or later, Apple silicon and&nbsp;Intel</span>
+        <p class="phone-note">Roomie is for Macs. Send it to yours.</p>
+      </div>
+    </div>
+  </section>
+  <section class="after"><p>The rest of the page goes on from here.</p></section>
+</main>
+<script src="../../site/roomie.js"></script>
+<script src="../../site/dance.js"></script>
+<script type="module" src="../../site/hero3d.js?v=0.29"></script>
+</body>
+</html>

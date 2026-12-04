@@ -79,8 +79,9 @@
     if(RD && look.beat != null) RD.notes(g, W/2, H/2, R0, look, who);
     g.save(); if(RD) RD.transform(g, W/2, H/2, R0, look); const cs = drawFace(g, W/2, H/2, R0, look); g.restore(); return cs;
   }
-  /* two eyes centred on (cx, cy), each R0 in radius; used by the bar and by the stage */
-  function drawFace(g, cx, cy0, R0, look){
+  /* two eyes centred on (cx, cy), each R0 in radius; used by the bar, the laptop and the cards (as: draw the other one) */
+  function drawFace(g, cx, cy0, R0, look, as){
+    if(as && as !== who){ const was = who; who = as; try { return drawFace(g, cx, cy0, R0, look); } finally { who = was; } }
     const st = V2[who], cy = cy0 + look.hop*R0/7.5;
     g.save();
     if(look.squash){ g.translate(cx, cy + R0); g.scale(1 + .16*look.squash, 1 - .3*look.squash); g.translate(-cx, -cy - R0); }
@@ -201,9 +202,11 @@
 
 /* on a phone there is nothing to download to: send the link to yourself instead */
 document.querySelectorAll("[data-share]").forEach(b => b.addEventListener("click", async () => {
-  const url = location.href.split("#")[0], text = "Roomie: a pair of eyes for my Mac's menu bar";
+  const url = location.origin + location.pathname, text = "Roomie: a pair of eyes for my Mac's menu bar", was = b.dataset.was || (b.dataset.was = b.textContent);
+  const show = (s, ms) => { b.textContent = s; clearTimeout(b._t); b._t = setTimeout(() => { b.textContent = was; }, ms); };
   try { if(navigator.share){ await navigator.share({ title: "Roomie", text, url }); return; }
-        await navigator.clipboard.writeText(url); b.textContent = "Link copied"; } catch(e){} }));
+        await navigator.clipboard.writeText(url); show("Link copied", 2500); }
+  catch(e){ if(e && e.name === "AbortError") return; show(url.replace(/^https?:\/\//, ""), 9000); } }));   /* no share, no clipboard: show the link to copy by hand */
 
 
 /* a last smile: reach the end of the page and, once you have stopped scrolling, they say goodbye in the bar */

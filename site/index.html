@@ -13,9 +13,11 @@
 <meta property="og:url" content="https://lesheess.github.io/small-living-things/">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="roomie/media/icon.png">
-<link rel="stylesheet" href="style.css?v=0.9.2">
+<link rel="stylesheet" href="style.css?v=0.18">
+<script type="importmap">{ "imports": { "three": "./vendor/three/three.module.js?v=r187min" } }</script>
 </head>
 <body>
+<script>document.body.classList.add("mac-on");   /* they start in the laptop: the page's bar stays empty from the first paint */</script>
 <header class="bar">
   <a class="home" href="./">Small Living Things</a>
   <a href="#install">Install</a>
@@ -24,75 +26,61 @@
   <canvas data-roomie></canvas>
   <time data-clock></time>
 </header>
+<div class="sky" aria-hidden="true"><i></i><i></i></div>
 <canvas id="rain" aria-hidden="true"></canvas>
 
 <main>
-  <div class="hero with-stage">
-    <div>
-    <h1>Roomie lives in your menu bar.</h1>
-    <p class="lead">A pair of eyes that <b>keeps you company</b>, and keeps an eye on you: look away now and then, get up and walk, go to bed.</p>
-    <div class="get">
-      <a class="btn" href="roomie/Roomie.zip?v=0.10" download>Download for Mac</a>
-      <button class="share" type="button" data-share>Send the link to my Mac</button>
-      <span class="small">Free · no network · no permissions needed<br>Version 0.10 · 1 MB · macOS 13 or later, Apple silicon and&nbsp;Intel</span>
-      <p class="phone-note">Roomie is for Macs. Send it to yours.</p>
+  <section class="mac" aria-label="Roomie lives in your menu bar">
+    <div class="stick">
+      <div data-mac3d role="img" aria-label="A MacBook on a desk, almost shut. They live inside: now and then they lift the lid and look out. As you scroll they push it open and jump into the menu bar."></div>
+      <div class="intro">
+        <h1>Roomie lives in your menu bar.</h1>
+        <p class="cues"><span class="cue">Scroll to open
+          <svg width="12" height="14" viewBox="0 0 12 14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 1v11M1.5 7.5 6 12l4.5-4.5"/></svg></span>
+          <a class="quick" href="roomie/Roomie.zip?v=0.10" download>or download it now · 1 MB</a></p>
+      </div>
+      <div class="outro">
+        <p class="lead">A pair of eyes that <b>keeps you company</b>, and keeps an eye on you.</p>
+        <div class="get">
+          <a class="btn" href="roomie/Roomie.zip?v=0.10" download>Download for Mac</a>
+          <button class="share" type="button" data-share>Send the link to my Mac</button>
+          <button class="play" type="button" data-play aria-pressed="false"><b aria-hidden="true">♪</b> <span>Put a song on</span></button>
+        </div>
+        <span class="small">Free · no network · no account · <a href="https://github.com/Lesheess/small-living-things">source on GitHub</a><br>Version 0.10 · 1 MB · macOS 13 or later, Apple silicon and&nbsp;Intel</span>
+        <p class="phone-note">Roomie is for Macs. Send it to yours.</p>
+      </div>
     </div>
-    </div>
-    <figure class="stage"><canvas data-stage></canvas>
-      <button class="play" type="button" data-play aria-pressed="false"><b aria-hidden="true">♪</b> <span>Put a song on</span></button></figure>
-  </div>
+  </section>
 
-  <section class="flow row">
+  <section class="who-moves">
     <div class="head"><h2>Who moves in?</h2>
     <p class="dim">You pick one. Two would only argue.</p></div>
-    <div class="body">
     <div class="who">
-      <article>
-        <div class="who-head">
-          <div>
-            <h3>Madam</h3>
-            <p>Big violet eyes, a flick of liner, curled lashes. Never quite still. Calls you darling.</p>
-          </div>
-          <button class="pick" type="button" data-who="madam">Put her in the bar above</button>
-        </div>
-        <figure class="moods"><img src="roomie/media/madam.png" width="1302" height="122" alt="Madam in seven moods: watching, hearts, glad, asleep, dizzy, crying, sweating."></figure>
+      <article class="madam">
+        <canvas data-face="madam" role="img" aria-label="Madam's eyes: big and violet, a flick of liner, curled lashes. She looks at you."></canvas>
+        <h3>Madam</h3>
+        <p>Big violet eyes, a flick of liner, curled lashes. Never quite still. Calls you darling.</p>
+        <button class="pick" type="button" data-who="madam">Let her move in</button>
       </article>
-      <article>
-        <div class="who-head">
-          <div>
-            <h3>The Gentleman</h3>
-            <p>Slate eyes under heavy lids, slow looks, perfect manners. Moves his eyes only for something worth it.</p>
-          </div>
-          <button class="pick" type="button" data-who="gentleman">Put him in the bar above</button>
-        </div>
-        <figure class="moods"><img src="roomie/media/gentleman.png" width="1302" height="122" alt="The Gentleman in seven moods: watching, hearts, glad, asleep, dizzy, crying, sweating."></figure>
+      <article class="gentleman">
+        <canvas data-face="gentleman" role="img" aria-label="The Gentleman's eyes: slate, under heavy lids. He looks at you, slowly."></canvas>
+        <h3>The Gentleman</h3>
+        <p>Slate eyes under heavy lids, slow looks, perfect manners. Moves his eyes only for something worth it.</p>
+        <button class="pick" type="button" data-who="gentleman">Let him move in</button>
       </article>
-    </div>
     </div>
   </section>
 
-  <section class="row">
-    <div class="head"><h2>A gentle nudge</h2>
-      <p class="dim">They hop out of the menu bar into the notch, and a black card opens with their line. Answer, or let it be: it slips away, and they ask again later.</p></div>
-    <div class="body">
-      <p>Every twenty-five minutes at the screen, they ask you to look at something far away for twenty seconds, and they count; a soft chime tells you when. After a long sit, a five-minute walk instead. Past half past midnight, bed.</p>
-      <p>Say you'll walk and stay put, and they will notice.</p>
-    <figure class="shot"><img src="roomie/media/caught.png" width="640" height="168" alt="Madam's card under the notch: her eyes narrowed, following you, and her line: “Going, you said. Darling, I can see you.”"></figure>
-    </div>
+  <section class="nudge">
+    <h2>They ask you to look away, to walk, and&nbsp;to&nbsp;go&nbsp;to&nbsp;bed.</h2>
+    <p class="lead">Every twenty-five minutes, twenty seconds of looking far away; they count, and chime. After a long sit, a walk. Past half past midnight, bed.</p>
+    <figure class="shot"><img src="roomie/media/caught.png" width="640" height="168" alt="Madam's card under the notch: her eyes narrowed, following you, and her line: “Going, you said. Darling, I can see you.”">
+      <figcaption>Say you'll walk and stay put, and they will notice.</figcaption></figure>
   </section>
 
-  <section class="row">
-    <div class="head"><h2>What you do, and what they do</h2></div>
-    <div class="body">
-    <dl class="pairs">
-      <dt>You come back after a while</dt><dd>Hearts in their eyes.</dd>
-      <dt>You poke them</dt><dd>They giggle. Keep at it, and they cry down your screen.</dd>
-      <dt>You stroke them with the pointer</dt><dd>Eyes shut in bliss, then hearts.</dd>
-      <dt>You say you'll walk, and stay put</dt><dd>Narrowed eyes, and one dry remark.</dd>
-      <dt>You put music on</dt><dd>They dance. On the beat, if you <a href="#print">let them listen</a>.</dd>
-    </dl>
-    <p class="more">There is more. You'll find it.</p>
-    </div>
+  <section class="more-line">
+    <p>Poke them. Stroke them. Put music&nbsp;on.</p>
+    <p class="dim">The rest you'll find.</p>
   </section>
 
   <section class="row" id="install">
@@ -121,21 +109,25 @@
 
   <section class="print row" id="print">
     <div class="head"><h2>Small print</h2></div>
-    <div class="body split">
-    <div>
-      <h3>What they read</h3>
+    <div class="body">
+    <details>
+      <summary>What they read</summary>
       <p>The clock. How long since you last touched the Mac. Where the pointer is. That a mouse click happened, not where and not on what. The battery level. How hot the Mac is running. Whether the microphone is in use, so they keep quiet on calls; never what it hears. Whether the front window fills the screen. Whether sound is coming out of the Mac, and whether Spotify or Apple Music is playing, and who.</p>
-      <p>Nothing on your screen and nothing you type. There is no network code at all, so nothing leaves your Mac, and macOS never asks you for a permission, because none is needed.</p>
-      <h3>Dancing to the beat</h3>
+      <p>Nothing on your screen and nothing you type. There is no network code at all, so nothing leaves your Mac. macOS asks for no permission, unless you let them dance to the beat (below).</p>
+    </details>
+    <details>
+      <summary>Dancing to the beat</summary>
       <p>On their own they dance in their own way. To dance on the beat of whatever plays, the browser too: right-click the eyes, <kbd>Dancing</kbd>, <kbd>To the Beat</kbd> (macOS 14.2 or later). macOS asks once to let them hear your Mac's sound. They keep only the last fifth of a second, to find the beat. Nothing is recorded or saved.</p>
-    </div>
-    <div>
-      <h3>Peace and quiet</h3>
+    </details>
+    <details>
+      <summary>Peace and quiet</summary>
       <p>On a call or watching something full screen, they keep quiet. For an hour of peace, right-click the eyes: <kbd>Quiet for an Hour</kbd>. For fewer nudges for good, or none at all: <kbd>Nudges</kbd>, then <kbd>Fewer Breaks</kbd> or <kbd>None, Just Company</kbd>. No dancing: <kbd>Dancing</kbd>, <kbd>Off</kbd>.</p>
-      <h3>Moving out</h3>
+    </details>
+    <details>
+      <summary>Moving out</summary>
       <p>If you turned on <kbd>Open at Login</kbd>, right-click the eyes and turn it off. Then choose <kbd>Quit Roomie</kbd> and drag Roomie from Applications to the Trash.</p>
       <p class="dim">The only thing they remember is who lives here.</p>
-    </div>
+    </details>
     </div>
   </section>
 
@@ -149,8 +141,13 @@
   <span><a href="https://github.com/Lesheess/small-living-things">Source on GitHub ★</a></span>
   <span>Fonts: Lilita One and Golos Text, SIL Open Font License.</span>
 </footer>
-<script src="roomie.js?v=0.9.2"></script>
-<script src="dance.js?v=0.9.1"></script>
-<script src="stage.js?v=0.10"></script>
+<script src="roomie.js?v=0.14"></script>
+<script src="dance.js?v=0.14"></script>
+<script>/* they start in the laptop, so the page's bar is empty until the scene hands them over;
+   if the 3D scene never starts (an old browser), the first screen stays plain, words and buttons showing, and they are in the bar */
+setTimeout(() => { const m = document.querySelector(".mac"); if(m && !m.classList.contains("live")){ m.classList.add("flat"); document.body.classList.remove("mac-on"); } }, 6000);</script>
+<script src="faces.js?v=0.14"></script>
+<script src="sky.js?v=0.2"></script>
+<script type="module" src="hero3d.js?v=0.29"></script>
 </body>
 </html>

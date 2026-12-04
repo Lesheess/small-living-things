@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lab: the lid opens, they wake up</title>
+<link rel="stylesheet" href="../../site/style.css">
+<style>
+/* Lab, 2026-12-03: the first screen as a short scroll story. A MacBook drawn in code opens as you scroll,
+   its screen lights up, the camera comes close to the menu bar and the roommate wakes up there.
+   One hook, no list of features. The eyes are the site's own (site/roomie.js). */
+.mac{ position:relative; height:330vh; width:100vw; max-width:none; margin:0 0 0 calc(50% - 50vw); padding:0; border:0; }
+.mac .stick{ position:sticky; top:0; height:100vh; height:100svh; overflow:hidden; }
+.mac canvas{ position:absolute; inset:0; width:100%; height:100%; display:block; }
+.mac .intro{ position:absolute; left:0; right:0; top:calc(32px + 7vh); text-align:center; padding:0 20px; pointer-events:none; }
+.mac .intro h1{ margin:0 auto; max-width:12em; font-size:clamp(40px, 6.4vw, 80px); line-height:.98; }
+.mac .cue{ display:inline-flex; align-items:center; gap:8px; margin-top:18px; color:var(--dim); font-size:15px; }
+.mac .cue svg{ animation:cue 1.8s ease-in-out infinite; }
+@keyframes cue{ 0%, 100%{ transform:translateY(0); } 50%{ transform:translateY(4px); } }
+.mac .outro{ position:absolute; left:0; right:0; bottom:9vh; text-align:center; padding:0 20px; }
+.mac .outro p{ margin:0 0 22px; font-size:clamp(18px, 2vw, 22px); color:var(--dim); }
+.mac .outro p b{ color:var(--text); font-weight:600; }
+.mac .outro .small{ display:block; margin-top:14px; }
+.after{ min-height:100vh; padding:120px 20px 200px; text-align:center; color:var(--dim); }
+/* the roommate lives in the laptop while the scene plays; when it is over they are in the page's own bar */
+.bar canvas{ transition:opacity .4s; }
+body.mac-on .bar canvas{ opacity:0; pointer-events:none; }
+@media (prefers-reduced-motion: reduce){ .mac{ height:100vh; } .mac .cue svg{ animation:none; } }
+</style>
+</head>
+<body>
+<header class="bar">
+  <a class="home" href="../../site/">Small Living Things</a>
+  <a href="#install">Install</a>
+  <span class="gap"></span>
+  <canvas data-roomie></canvas>
+  <time data-clock></time>
+</header>
+<canvas id="rain" aria-hidden="true"></canvas>
+
+<main>
+  <section class="mac" aria-label="Roomie lives in your menu bar">
+    <div class="stick">
+      <canvas data-mac role="img" aria-label="A MacBook opens; in its menu bar a pair of eyes wakes up and looks at you."></canvas>
+      <div class="intro">
+        <h1>Roomie lives in your menu bar.</h1>
+        <span class="cue">Scroll to open
+          <svg width="12" height="14" viewBox="0 0 12 14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 1v11M1.5 7.5 6 12l4.5-4.5"/></svg></span>
+      </div>
+      <div class="outro">
+        <p>A pair of eyes that <b>keeps you company</b>, and keeps an eye on you.</p>
+        <a class="btn" href="../../site/roomie/Roomie.zip">Download for Mac</a>
+        <span class="small">Free · no network · macOS 13 or later</span>
+      </div>
+    </div>
+  </section>
+  <section class="after"><p>The rest of the page goes on from here. Their eyes have moved up into the page's own bar.</p></section>
+</main>
+
+<script src="../../site/roomie.js"></script>
+<script>
+(function(){
+  const R = window.Roomie, sec = document.querySelector(".mac"), stick = sec.querySelector(".stick"),
+        cv = sec.querySelector("canvas[data-mac]"), intro = sec.querySelector(".intro"), outro = sec.querySelector(".outro");
+  if(!R || !cv) return;
+  const g = cv.getContext("2d"), still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const T = () => performance.now()/1000, clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+  const ease = u => u < .5 ? 4*u*u*u : 1 - Math.pow(-2*u + 2, 3)/2, map = (x, a, b) => clamp((x - a)/(b - a));
+
+  /* the laptop, in lid widths: the screen is drawn in points (SW x SH) like a 14-inch display */
+  const SW = 1440, SH = 926, BAR = 32, LID_H = .66, BEZ = .012, CHIN = .02;
+  const DEPTH = .7, THICK = .024, BASE_W = 1.04, camZ = -2.6, camY = -.62;
+  const R0 = 6.6;                                   /* the eyes in points: as tall as the system's own icons */
+  const tex = document.createElement("canvas"), tg = tex.getContext("2d");
+  let mouse = null; addEventListener("pointermove", e => { if(e.pointerType === "mouse") mouse = { x: e.clientX, y: e.clientY }; });
+  let awake = false, wokeAt = -1e9, eyeAt = { x: SW - 190, y: BAR/2 };
+
+  function poly(c, pts){ c.beginPath(); pts.forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.closePath(); }
+
+  /* the screen: wallpaper, the menu bar with its notch, the clock, and them */
+  function drawScreen(c, light, look){
+    c.fillStyle = "#000"; c.fillRect(0, 0, SW, SH);
+    if(light > 0){
+      c.save(); c.globalAlpha = light;
+      const bg = c.createLinearGradient(0, 0, 0, SH); bg.addColorStop(0, "#2b3058"); bg.addColorStop(1, "#141625"); c.fillStyle = bg; c.fillRect(0, 0, SW, SH);
+      const gl = c.createRadialGradient(SW*.7, SH*.95, 20, SW*.7, SH*.95, SW*.75); gl.addColorStop(0, "rgba(124,104,232,.42)"); gl.addColorStop(1, "rgba(124,104,232,0)");
+      c.fillStyle = gl; c.fillRect(0, 0, SW, SH);
+      c.fillStyle = "rgba(12,13,22,.6)"; c.fillRect(0, 0, SW, BAR);
+      c.font = "600 14px 'Golos Text', -apple-system, sans-serif"; c.textBaseline = "middle"; c.fillStyle = "rgba(255,255,255,.8)";
+      let x = 22; ["Finder", "File", "Edit", "View", "Window"].forEach((w, i) => { c.font = (i ? "500" : "700") + " 14px 'Golos Text', -apple-system, sans-serif"; c.fillText(w, x, BAR/2 + 1); x += c.measureText(w).width + 22; });
+      c.font = "500 14px 'Golos Text', -apple-system, sans-serif"; c.textAlign = "right"; c.fillStyle = "rgba(255,255,255,.9)";
+      const d = new Date(), clock = d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }) + "  " + d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+      c.fillText(clock, SW - 18, BAR/2 + 1); const cw = c.measureText(clock).width; c.textAlign = "left";
+      /* wi-fi, then them */
+      const wx = SW - 18 - cw - 24, wy = BAR/2 + 5; c.strokeStyle = "rgba(255,255,255,.9)"; c.lineWidth = 1.7; c.lineCap = "round";
+      [10, 6.4, 2.8].forEach(r => { c.beginPath(); c.arc(wx, wy, r, -Math.PI*.78, -Math.PI*.22); c.stroke(); });
+      eyeAt = { x: wx - 44, y: BAR/2 };
+      if(look) R.drawFace(c, eyeAt.x, eyeAt.y, R0, look);
+      c.restore();
+    }
+    /* the notch is always there */
+    c.fillStyle = "#000"; c.beginPath(); const nw = 188, nx = SW/2 - nw/2, nr = 10;
+    c.moveTo(nx, 0); c.lineTo(nx, BAR - nr); c.quadraticCurveTo(nx, BAR + 2, nx + nr, BAR + 2); c.lineTo(nx + nw - nr, BAR + 2); c.quadraticCurveTo(nx + nw, BAR + 2, nx + nw, BAR - nr); c.lineTo(nx + nw, 0); c.fill();
+    /* a screen that is off still catches a little light */
+    if(light < 1){ c.save(); c.globalAlpha = 1 - light; const sh = c.createLinearGradient(0, 0, SW, SH);
+      sh.addColorStop(0, "rgba(255,255,255,.07)"); sh.addColorStop(.45, "rgba(255,255,255,0)"); sh.addColorStop(1, "rgba(255,255,255,.03)"); c.fillStyle = sh; c.fillRect(0, 0, SW, SH); c.restore(); }
+  }
+  /* the lid's face: an aluminium rim, the black bezel, the display */
+  function drawLidFront(c, x, y, W, light, look){
+    const H = W*LID_H, r = W*.022;
+    c.fillStyle = "#3b3e48"; c.beginPath(); c.moveTo(x, y + H); c.lineTo(x, y + r); c.quadraticCurveTo(x, y, x + r, y); c.lineTo(x + W - r, y); c.quadraticCurveTo(x + W, y, x + W, y + r); c.lineTo(x + W, y + H); c.fill();
+    const b = Math.max(1, W*.003); c.fillStyle = "#050506"; c.beginPath(); c.moveTo(x + b, y + H); c.lineTo(x + b, y + r); c.quadraticCurveTo(x + b, y + b, x + r, y + b);
+    c.lineTo(x + W - r, y + b); c.quadraticCurveTo(x + W - b, y + b, x + W - b, y + r); c.lineTo(x + W - b, y + H); c.fill();
+    const dx = x + W*BEZ, dy = y + W*BEZ, dw = W*(1 - 2*BEZ), dh = W*(LID_H - BEZ - CHIN);
+    c.save(); c.beginPath(); c.rect(dx, dy, dw, dh); c.clip(); c.translate(dx, dy); c.scale(dw/SW, dh/SH); drawScreen(c, light, look); c.restore();
+    return { dx, dy, dw, dh };
+  }
+
+  function lookNow(t, centre){
+    const base = R.look; if(!base) return null;
+    const shut = e => Object.assign({}, e, { closed: "sleep", px: 0, py: .3, heart: 0, spiral: 0 });
+    if(!awake) return Object.assign({}, base, { l: shut(base.l), r: shut(base.r), tear: null, squash: 0, hop: 0 });
+    if(t - wokeAt < .22) return Object.assign({}, base, { l: Object.assign({}, base.l, { closed: "blink" }), r: Object.assign({}, base.r, { closed: "blink" }) });
+    /* they look at you: at the pointer if there is one, else out of the screen at the reader */
+    let dx = 0, dy = 1, k = .35; if(mouse){ dx = mouse.x - centre.x; dy = mouse.y - centre.y; const d = Math.hypot(dx, dy) || 1; k = Math.min(1, d/320); dx /= d; dy /= d; }
+    const L = .68, eye = e => (e.closed || e.spiral > .5) ? e : Object.assign({}, e, { px: dx*k*L, py: dy*k*L });
+    return Object.assign({}, base, { l: eye(base.l), r: eye(base.r), tear: null });
+  }
+
+  let visible = true;
+  new IntersectionObserver(es => { visible = es[es.length - 1].isIntersecting; }).observe(stick);
+  function frame(){
+    requestAnimationFrame(frame);
+    const sb = sec.getBoundingClientRect(), vw = stick.clientWidth, vh = stick.clientHeight;
+    document.body.classList.toggle("mac-on", sb.bottom > vh*.5 && sb.top < vh);
+    if(!visible || document.hidden) return;
+    const D = Math.min(2, devicePixelRatio || 1), t = T();
+    if(cv.width !== Math.round(vw*D) || cv.height !== Math.round(vh*D)){ cv.width = Math.round(vw*D); cv.height = Math.round(vh*D); }
+    const p = still ? 1 : clamp(-sb.top/Math.max(1, sb.height - vh));
+    const open = ease(map(p, .03, .4)), light = map(p, .36, .5), zoom = ease(map(p, .5, .8));
+    if(!awake && p > .76){ awake = true; wokeAt = t; R.love(); }
+    if(awake && p < .62) awake = false;
+    intro.style.opacity = String(1 - map(p, .3, .46)); intro.style.transform = "translateY(" + (-24*map(p, .3, .46)) + "px)";
+    outro.style.opacity = String(map(p, .82, .92)); outro.style.visibility = p > .8 ? "visible" : "hidden";
+
+    /* the laptop's size and place: below the headline, as big as fits */
+    const ib = intro.getBoundingClientRect(), top0 = Math.min(vh*.45, ib.bottom - stick.getBoundingClientRect().top + 24), bot0 = vh*.96;
+    const W = Math.min(vw*.64, 1080, (bot0 - top0)/.93)     /* the near edge of the base is about 1.4 lids wide */, cx = vw/2, mid = (top0 + bot0)/2, hy = mid + .2*W;
+    const P = (X, Y, Z) => { const s = -camZ/(Z - camZ); return [cx + W*X*s, hy + W*((Y - camY)*s + camY)]; };
+    const th = (1 - open)*62*Math.PI/180;              /* it starts half shut, the screen dark */
+    /* where their eyes are before the camera moves; the camera brings them to the middle, big */
+    const d0 = { dx: cx - W/2 + W*BEZ, dy: hy - W*LID_H + W*BEZ, dw: W*(1 - 2*BEZ) };
+    const E = { x: d0.dx + eyeAt.x*d0.dw/SW, y: d0.dy + eyeAt.y*d0.dw/SW };
+    const target = Math.max(30, Math.min(44, vw*.027)), Zmax = target/(2*R0*d0.dw/SW), Zf = 1 + (Zmax - 1)*zoom;
+    const F = { x: vw < 700 ? vw*.5 : vw*.58, y: vh*.32 }, at = { x: E.x + (F.x - E.x)*zoom, y: E.y + (F.y - E.y)*zoom };
+
+    g.setTransform(D, 0, 0, D, 0, 0); g.clearRect(0, 0, vw, vh);
+    g.translate(at.x, at.y); g.scale(Zf, Zf); g.translate(-E.x, -E.y);
+    /* its shadow on the desk */
+    const sp = P(0, THICK, -DEPTH*.5), sg = g.createRadialGradient(sp[0], sp[1], 0, sp[0], sp[1], W*.75);
+    sg.addColorStop(0, "rgba(0,0,0,.55)"); sg.addColorStop(1, "rgba(0,0,0,0)"); g.save(); g.translate(sp[0], sp[1]); g.scale(1, .22); g.translate(-sp[0], -sp[1]);
+    g.fillStyle = sg; g.beginPath(); g.arc(sp[0], sp[1], W*.75, 0, Math.PI*2); g.fill(); g.restore();
+    /* the base: the deck, the keyboard, the trackpad, the front edge */
+    const hb = BASE_W/2, deck = [P(-hb, 0, 0), P(hb, 0, 0), P(hb, 0, -DEPTH), P(-hb, 0, -DEPTH)];
+    const dg = g.createLinearGradient(0, deck[0][1], 0, deck[2][1]); dg.addColorStop(0, "#23252c"); dg.addColorStop(1, "#353842");
+    poly(g, deck); g.fillStyle = dg; g.fill();
+    poly(g, [P(-.43, 0, -.05), P(.43, 0, -.05), P(.43, 0, -.36), P(-.43, 0, -.36)]); g.fillStyle = "#141519"; g.fill();
+    g.fillStyle = "#24262d";
+    for(let row = 0; row < 6; row++) for(let col = 0; col < 14; col++){
+      const z0 = -.06 - row*.05, z1 = z0 - .042, x0 = -.42 + col*.06, x1 = x0 + .052;
+      poly(g, [P(x0, 0, z0), P(x1, 0, z0), P(x1, 0, z1), P(x0, 0, z1)]); g.fill(); }
+    poly(g, [P(-.2, 0, -.41), P(.2, 0, -.41), P(.2, 0, -.66), P(-.2, 0, -.66)]); g.fillStyle = "#2c2e37"; g.fill();
+    g.strokeStyle = "rgba(255,255,255,.07)"; g.lineWidth = 1/Zf; g.stroke();
+    const fe = [P(-hb, 0, -DEPTH), P(hb, 0, -DEPTH), P(hb*.985, THICK, -DEPTH), P(-hb*.985, THICK, -DEPTH)];
+    const fg = g.createLinearGradient(0, fe[0][1], 0, fe[2][1]); fg.addColorStop(0, "#4a4d58"); fg.addColorStop(1, "#1d1f25");
+    poly(g, fe); g.fillStyle = fg; g.fill();
+    poly(g, [P(-.07, 0, -DEPTH), P(.07, 0, -DEPTH), P(.06, THICK*.45, -DEPTH), P(-.06, THICK*.45, -DEPTH)]); g.fillStyle = "#1f2127"; g.fill();
+    /* the hinge */
+    poly(g, [P(-.46, 0, 0), P(.46, 0, 0), P(.46, -.012, .004), P(-.46, -.012, .004)]); g.fillStyle = "#121317"; g.fill();
+
+    /* the lid: in strips while it turns, then flat and sharp once it stands */
+    const look = lookNow(t, at);
+    const row = v => { const Y = -v*LID_H*Math.cos(th), Z = -v*LID_H*Math.sin(th), a = P(-.5, Y, Z), b = P(.5, Y, Z); return { y: a[1], x0: a[0], x1: b[0] }; };
+    const r0 = row(0), r1 = row(1), front = r1.y < r0.y - .5;
+    if(th < .002){ drawLidFront(g, cx - W/2, hy - W*LID_H, W, light, look); }
+    else if(front){
+      const TW = Math.max(2, Math.round(W*D)), TH = Math.max(2, Math.round(W*LID_H*D));
+      if(tex.width !== TW || tex.height !== TH){ tex.width = TW; tex.height = TH; }
+      tg.setTransform(D, 0, 0, D, 0, 0); tg.clearRect(0, 0, W, W*LID_H); drawLidFront(tg, 0, 0, W, light, look);
+      const N = Math.max(40, Math.min(160, Math.round(Math.abs(r0.y - r1.y)/2)));
+      for(let i = 0; i < N; i++){ const a = row(i/N), b = row((i + 1)/N), sy = (1 - (i + 1)/N)*TH;
+        const w = ((a.x1 - a.x0) + (b.x1 - b.x0))/2, yTop = Math.min(a.y, b.y), h = Math.abs(a.y - b.y) + .7;
+        g.drawImage(tex, 0, sy, TW, TH/N, cx - w/2, yTop, w, h); }
+    } else {
+      const lid = [[r0.x0, r0.y], [r0.x1, r0.y], [r1.x1, r1.y], [r1.x0, r1.y]];
+      const lg = g.createLinearGradient(0, r0.y, 0, r1.y); lg.addColorStop(0, "#2a2c33"); lg.addColorStop(1, "#464a55");
+      poly(g, lid); g.fillStyle = lg; g.fill(); g.strokeStyle = "rgba(255,255,255,.1)"; g.lineWidth = 1; g.stroke();
+    }
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

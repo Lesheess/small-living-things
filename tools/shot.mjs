@@ -8,7 +8,7 @@ const [url, out, W, H, dpr = "1", mobile = "0", full = "0", pre = ""] = process.
 const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const port = 9300 + Math.floor(Math.random()*500);
 const prof = mkdtempSync(tmpdir() + "/shot-");
-const ch = spawn(CHROME, ["--headless=new", "--disable-gpu", "--hide-scrollbars", `--remote-debugging-port=${port}`,
+const ch = spawn(CHROME, ["--headless=new", "--enable-unsafe-swiftshader", "--use-angle=swiftshader", "--hide-scrollbars", `--remote-debugging-port=${port}`,
   `--user-data-dir=${prof}`, "about:blank"], { stdio:"ignore" });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let ws, id = 0; const wait = new Map();
