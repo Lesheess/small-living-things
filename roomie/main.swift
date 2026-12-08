@@ -2711,6 +2711,9 @@ final class App: NSObject, NSApplicationDelegate {
       b.wantsLayer = true; faceLayer.frame = b.bounds; faceLayer.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]
       faceLayer.contentsGravity = .center; faceLayer.contentsScale = b.window?.backingScaleFactor ?? 2; b.layer?.addSublayer(faceLayer)
       b.target = self; b.action = #selector(clicked); b.sendAction(on: [.leftMouseUp, .rightMouseUp]) }
+    /* moving between a 2x and a 1x screen, the button changes width: keep their layer exactly on it */
+    if let w = item.button?.window { NotificationCenter.default.addObserver(forName: NSWindow.didChangeScreenNotification, object: w, queue: .main) { [weak self] _ in
+      if let s = self, let b = s.item.button, s.faceLayer.frame != b.bounds { CATransaction.begin(); CATransaction.setDisableActions(true); s.faceLayer.frame = b.bounds; CATransaction.commit() } } }
     view.who = who; island.who = who
     island.onOpen = { [weak self] in self?.openCard() }
     island.onButton = { [weak self] i in self?.answer(i) }
@@ -2989,6 +2992,8 @@ final class App: NSObject, NSApplicationDelegate {
     if !danceThrottle && (sig != lastSig || dim != lastDim || tKey != lastTele || barDark != lastDark) { lastSig = sig; lastDim = dim; lastTele = tKey; lastImgAt = now; lastDark = barDark
       let px = item.button?.window?.backingScaleFactor ?? 2
       CATransaction.begin(); CATransaction.setDisableActions(true)
+      /* the layer follows the button's width as it moves between a 2x and a 1x screen, but it only ever grew (45.5, 46, 47…), so the face drifted right until the edge cut the right eye */
+      if let b = item.button, faceLayer.frame != b.bounds { faceLayer.frame = b.bounds }
       faceLayer.contentsScale = px; faceLayer.contents = glyphCG(look, who: who, dim: dim, scale: tScale, squash: tSquash, puff: tPuff, dark: barDark, px: px)
       CATransaction.commit() }
     /* the Playground is big: every frame, not only when the menu-bar picture changes */
