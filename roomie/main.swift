@@ -2033,6 +2033,236 @@ if let i = args.firstIndex(of: "--pokefilm"), i + 1 < args.count {
   try? FileManager.default.removeItem(at: base)
   print("wrote", args[i + 1], ex.status == .completed ? "" : "\(String(describing: ex.error))"); exit(0)
 }
+if let i = args.firstIndex(of: "--petfilm"), i + 1 < args.count {
+  /* a vertical film for Reels, "Pet them.": a close look at them in the menu bar; the pointer strokes them back and forth, they shut
+     their eyes, lean into it and purr; when it stops, hearts; their line comes out of the notch ("Don't stop"), so the pointer comes
+     back for more; an end card. Feelings from the app's own Brain, sound made here. Usage: Roomie --petfilm out.mp4 [madam|gentleman] */
+  let who: Who = args.count > i + 2 && args[i + 2] == "gentleman" ? .gentleman : .madam
+  let PW = 1080, PH = 1920, FPS = 30.0, S: CGFloat = 2.5, SW = CGFloat(PW)/S, FH = CGFloat(PH)/S
+  let Y0: CGFloat = (FH*0.2).rounded(), SH = FH - Y0
+  let notch = CGSize(width: 208, height: 37.5), NX = SW/2, HOME = CGPoint(x: NX + 104 + 34, y: notch.height/2)
+  /* a stroke is a sweep from one side of them to the other; HALF seconds a sweep */
+  let HALF = 0.34, s1 = 1.0, s1End = s1 + 8*HALF, tSay = 6.7, tFold = tSay + 3.2, s2 = tFold + 0.55, s2End = s2 + 4*HALF
+  let tEnd = s2End + 0.2, tLove = tEnd + 0.6, DUR = tLove + Brain.loveFor + 0.6
+  let line = who == .madam ? "Mmm. Don't stop, darling." : "Splendid. Do carry on."
+  func e3(_ u: Double) -> CGFloat { let k = max(0, min(1, u)); return CGFloat(k < 0.5 ? 4*k*k*k : 1 - pow(-2*k + 2, 3)/2) }
+  func popIn(_ u: Double) -> CGFloat { u <= 0 ? 0 : u >= 0.6 ? 1 : CGFloat(1 - exp(-9*u)*cos(12*u)) }
+  func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: HOME.x + x, y: HOME.y + y) }
+
+  /* the camera: close on their face, out to the notch for their line, close again for more */
+  let sayL = islandLayout(.say, text: line), sayW = max(sayL.size.width, notch.width + 2*EAR) + 12
+  let camClose = (z: CGFloat(5.2), p: pt(-2, 2), c: CGPoint(x: SW/2, y: SH*0.26))
+  let camWide = (z: min(CGFloat(1.6), SW/(sayW + 28)), p: CGPoint(x: NX, y: notch.height + 2), c: CGPoint(x: SW/2, y: SH*0.34))
+  func camMix(_ a: (z: CGFloat, p: CGPoint, c: CGPoint), _ b: (z: CGFloat, p: CGPoint, c: CGPoint), _ k: CGFloat) -> (z: CGFloat, p: CGPoint, c: CGPoint) {
+    let z = a.z*pow(b.z/a.z, k)
+    return (z, CGPoint(x: a.p.x + (b.p.x - a.p.x)*k, y: a.p.y + (b.p.y - a.p.y)*k), CGPoint(x: a.c.x + (b.c.x - a.c.x)*k, y: a.c.y + (b.c.y - a.c.y)*k)) }
+  func cam(_ t: Double) -> (z: CGFloat, p: CGPoint, c: CGPoint) {
+    if t < tSay - 0.35 { return camClose }
+    if t < tSay + 0.35 { return camMix(camClose, camWide, e3((t - tSay + 0.35)/0.7)) }
+    if t < tFold { return camWide }
+    if t < tFold + 0.75 { return camMix(camWide, camClose, e3((t - tFold)/0.75)) }
+    return camClose }
+  /* the pointer: comes in, strokes along their lower lids (left, right, left...), leaves them be, comes back when asked */
+  let sweepL: CGFloat = -14.5, sweepR: CGFloat = 13.5, rest = pt(72, 84)
+  func sweep(_ t: Double, from t0: Double) -> CGPoint {
+    let k = CGFloat(0.5 - 0.5*cos(Double.pi*(t - t0)/HALF)), x = sweepL + (sweepR - sweepL)*k, m = (x - (sweepL + sweepR)/2)/((sweepR - sweepL)/2)
+    return pt(x, 5.2 + 1.6*m*m) }
+  func glideTo(_ a: CGPoint, _ b: CGPoint, _ u: Double) -> CGPoint { let e = e3(u); return CGPoint(x: a.x + (b.x - a.x)*e, y: a.y + (b.y - a.y)*e) }
+  func cursorAt(_ t: Double) -> CGPoint {
+    let start = pt(50, 104), home = sweep(0, from: 0)
+    if t < 0.3 { return start }
+    if t < s1 { return glideTo(start, home, (t - 0.3)/(s1 - 0.3)) }
+    if t < s1End { return sweep(t, from: s1) }
+    if t < tSay { return glideTo(home, rest, (t - s1End)/0.9) }
+    if t < s2 - 0.55 { return rest }
+    if t < s2 { return glideTo(rest, home, (t - s2 + 0.55)/0.55) }
+    if t < s2End { return sweep(t, from: s2) }
+    return glideTo(home, pt(60, 120), (t - s2End)/1.2) }
+  func stroking(_ t: Double) -> Bool { (t >= s1 && t < s1End) || (t >= s2 && t < s2End) }
+
+  let base = FileManager.default.temporaryDirectory.appendingPathComponent("roomie-petfilm-\(getpid())")
+  try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+  let vURL = base.appendingPathComponent("v.mp4"), aURL = base.appendingPathComponent("a.caf"), out = URL(fileURLWithPath: args[i + 1])
+
+  /* ---- the pictures first: the Brain decides when the hearts come, and the sound follows them ---- */
+  try? FileManager.default.removeItem(at: vURL)
+  let writer = try! AVAssetWriter(outputURL: vURL, fileType: .mp4)
+  let input = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: PW, AVVideoHeightKey: PH,
+    AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: 12_000_000, AVVideoMaxKeyFrameIntervalKey: 30, AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel]])
+  input.expectsMediaDataInRealTime = false
+  let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+    kCVPixelBufferWidthKey as String: PW, kCVPixelBufferHeightKey as String: PH])
+  writer.add(input); guard writer.startWriting() else { print("could not start writing:", String(describing: writer.error)); exit(1) }
+  writer.startSession(atSourceTime: .zero)
+  let brain = Brain(); var look = FaceLook(), simT = 0.0, heartsAt = -1.0
+  var size = notch, vel = CGSize.zero, alpha: CGFloat = 0
+  let stills = ProcessInfo.processInfo.environment["ROOMIE_STILLS"]          /* a folder: also write a PNG every half second, to look at */
+  for f in 0..<Int(DUR*FPS) {
+    let t = Double(f)/FPS, dt = 1/FPS, cur = cursorAt(t)
+    for _ in 0..<2 { simT += dt/2
+      let c0 = cursorAt(simT - 0.01), c1 = cursorAt(simT)
+      if stroking(simT) { brain.pet(simT, dt: dt/2, dir: c1.x >= c0.x ? 1 : -1) }
+      var s = Senses(); let gx = c1.x - HOME.x, gy = c1.y - HOME.y, gd = max(1, hypot(gx, gy)), gk = min(1, gd/60)
+      s.gaze = CGPoint(x: gx/gd*gk, y: gy/gd*gk)
+      look = brain.step(now: simT, dt: dt/2, s: s, who: who, attend: .none)
+      if brain.petLoved && heartsAt < 0 { heartsAt = brain.loveAt } }
+    /* the island: the notch at rest, the remark between tSay and tFold, on the app's springs */
+    let ph: Phase = t >= tSay && t < tFold ? .say : .hidden, age = t - tSay
+    let L = islandLayout(ph, text: line)
+    let tg = ph == .hidden ? notch : CGSize(width: max(L.size.width, notch.width + 2*EAR), height: notch.height + L.size.height)
+    let opening = tg.height > size.height, kw: CGFloat = opening ? 200 : 260, cw: CGFloat = opening ? 24 : 26, kh: CGFloat = opening ? 270 : 220, ch: CGFloat = opening ? 19 : 24
+    for _ in 0..<8 { let h = CGFloat(dt)/8
+      vel.width += (kw*(tg.width - size.width) - cw*vel.width)*h; size.width += vel.width*h
+      vel.height += (kh*(tg.height - size.height) - ch*vel.height)*h; size.height += vel.height*h }
+    let near = abs(size.height - tg.height) < max(4, tg.height*0.12) && abs(size.width - tg.width) < max(4, tg.width*0.12)
+    alpha = near && ph != .hidden ? min(1, alpha + CGFloat(dt)*7) : max(0, alpha - CGFloat(dt)*14)
+
+    while !input.isReadyForMoreMediaData { usleep(2000) }
+    var pbo: CVPixelBuffer?
+    if let pool = adaptor.pixelBufferPool { CVPixelBufferPoolCreatePixelBuffer(nil, pool, &pbo) }
+    else { CVPixelBufferCreate(nil, PW, PH, kCVPixelFormatType_32BGRA, [kCVPixelBufferCGImageCompatibilityKey: true, kCVPixelBufferCGBitmapContextCompatibilityKey: true] as CFDictionary, &pbo) }
+    guard let pb = pbo else { print("no pixel buffer at frame", f); exit(1) }
+    CVPixelBufferLockBaseAddress(pb, [])
+    let g = CGContext(data: CVPixelBufferGetBaseAddress(pb), width: PW, height: PH, bitsPerComponent: 8, bytesPerRow: CVPixelBufferGetBytesPerRow(pb),
+                      space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
+    g.translateBy(x: 0, y: CGFloat(PH)); g.scaleBy(x: S, y: -S)
+    g.setFillColor(rgb(0.02, 0.02, 0.025)); g.fill(CGRect(x: 0, y: 0, width: SW, height: FH))
+    /* the bezel says what to do until the first stroke ends */
+    if t < s1End + 0.3 { let a = CGFloat(min(1, t/0.3, (s1End + 0.3 - t)/0.35))
+      drawText(g, attributed("Pet them.", 30, .heavy, NSColor(white: 1, alpha: 0.92*a), center: true), in: CGRect(x: 0, y: Y0*0.5 - 20, width: SW, height: 44)) }
+    g.saveGState(); g.translateBy(x: 0, y: Y0); g.clip(to: CGRect(x: 0, y: 0, width: SW, height: SH))
+    let cm = cam(t)
+    g.translateBy(x: cm.c.x, y: cm.c.y); g.scaleBy(x: cm.z, y: cm.z); g.translateBy(x: -cm.p.x, y: -cm.p.y)
+    /* the desktop and the menu bar; above the bar the lid's black */
+    g.saveGState(); g.clip(to: CGRect(x: -SW, y: 0, width: SW*3, height: SH*2))
+    linearL(g, [hex("#2a2f55"), hex("#151726")], [0, 1], from: .zero, to: CGPoint(x: 0, y: SH))
+    radial(g, [rgb(0.47, 0.39, 0.9, 0.35), rgb(0.47, 0.39, 0.9, 0)], [0, 1], from: CGPoint(x: SW*0.72, y: SH), 10, to: CGPoint(x: SW*0.72, y: SH), SW*0.6)
+    g.restoreGState()
+    g.setFillColor(rgb(0.055, 0.06, 0.095, 0.55)); g.fill(CGRect(x: -SW, y: 0, width: SW*3, height: notch.height))
+    drawText(g, attributed("Finder", 14, .bold, NSColor(white: 1, alpha: 0.86)), in: CGRect(x: 22, y: 9, width: 80, height: 20))
+    let bx = SW - 34
+    g.setStrokeColor(rgb(1, 1, 1, 0.8)); g.setLineWidth(1.4); g.stroke(CGRect(x: bx, y: notch.height/2 - 5, width: 20, height: 10))
+    g.setFillColor(rgb(1, 1, 1, 0.8)); g.fill(CGRect(x: bx + 2, y: notch.height/2 - 3, width: 12, height: 6))
+    /* the roommate in the bar, teleporting into the notch for the remark and back */
+    var tScale: CGFloat = 1, tSquash: CGFloat = 0, tPuff = -1.0
+    if ph == .say { let u = t - tSay
+      if u < 0.05 { tScale = 1 + 0.08*e3(u/0.05) } else if u < 0.14 { let k = e3((u - 0.05)/0.09); tScale = 1.08*(1 - k); tSquash = k } else { tScale = 0 }
+      if u >= 0.1 { tPuff = u - 0.1 } }
+    else if t >= tFold { let u = t - tFold - 0.12; if u < 0 { tScale = 0 } else if u < 0.6 { tScale = popIn(u); tPuff = u } }
+    let eh: CGFloat = 16, fw = eh*2.22
+    if tScale > 0.01 { g.saveGState(); g.translateBy(x: HOME.x, y: HOME.y); g.scaleBy(x: max(0.01, tScale + 0.5*tSquash), y: max(0.01, tScale*(1 - 0.85*tSquash))); g.translateBy(x: -HOME.x, y: -HOME.y)
+      drawFace(g, in: CGRect(x: HOME.x - fw/2, y: HOME.y - eh/2, width: fw, height: eh), look: look, who: who, ink: rgb(1, 1, 1), dark: true); g.restoreGState() }
+    if tPuff >= 0 && tPuff < 0.35 { let kk = CGFloat(tPuff/0.35), dd = 4 + 9*CGFloat(1 - exp(-6*tPuff/0.35)), cols = [rgb(1, 1, 1), FX_SPIN, FX_HEART, rgb(1, 1, 1)]
+      for j in 0..<4 { let a = CGFloat(j)*CGFloat.pi/2 + 0.4; drawSparkle(g, at: CGPoint(x: HOME.x + cos(a)*dd*1.3, y: HOME.y + sin(a)*dd*0.55), r: 2.6*(1 - kk), color: cols[j].copy(alpha: 1 - kk)!) } }
+    /* the island, with their own face in the remark */
+    let fu = t - tSay - 0.1, faceScale: CGFloat = fu <= 0 ? 0 : fu >= 0.6 ? 1 : CGFloat(1 - exp(-9*fu)*cos(12*fu))
+    g.saveGState(); g.translateBy(x: NX - (size.width + 12)/2, y: 0)
+    paintIsland(g, size: size, phase: ph, text: line, buttons: [], who: who, alpha: alpha, t: t, left: 0, hover: -1, notch: notch, look: look, age: age, faceScale: faceScale)
+    g.restoreGState()
+    /* the pointer */
+    g.saveGState(); g.translateBy(x: cur.x, y: cur.y)
+    let arrow = CGMutablePath(); arrow.move(to: .zero); [CGPoint(x: 0, y: 17), CGPoint(x: 4.2, y: 13), CGPoint(x: 7, y: 19.5), CGPoint(x: 9.6, y: 18.4), CGPoint(x: 6.9, y: 12.2), CGPoint(x: 12.4, y: 12.2)].forEach { arrow.addLine(to: $0) }; arrow.closeSubpath()
+    g.setShadow(offset: CGSize(width: 0, height: -1), blur: 3, color: rgb(0, 0, 0, 0.4)); g.addPath(arrow); g.setFillColor(rgb(0, 0, 0)); g.fillPath()
+    g.setShadow(offset: .zero, blur: 0, color: nil); g.addPath(arrow); g.setStrokeColor(rgb(1, 1, 1)); g.setLineWidth(1.3); g.strokePath(); g.restoreGState()
+    g.restoreGState()
+    /* the end card: still blissful, then hearts */
+    if t > tEnd { let a = CGFloat(min(1, (t - tEnd)/0.5)), eu = t - tEnd
+      g.setFillColor(rgb(0.055, 0.06, 0.08, a)); g.fill(CGRect(x: 0, y: 0, width: SW, height: FH))
+      var end = FaceLook(); let hb = Brain(); hb.love(tLove); let heart = hb.heartAmount(t), lu = t - tLove
+      if lu >= 0 && lu < Brain.loveFor { end.l.heart = CGFloat(heart); end.r.heart = CGFloat(heart); end.l.up = who == .gentleman ? -0.55 : -0.25; end.r.up = end.l.up }
+      else { end.l.closed = .joy; end.r.closed = .joy }
+      end.sparkle = CGFloat(eu)
+      if lu >= 0 && lu < 0.35 { end.hop = -CGFloat(sin(lu/0.35 * .pi))*2.5 }
+      g.saveGState(); g.setAlpha(a); let pop = popIn(eu - 0.05), ec = CGPoint(x: SW/2, y: FH*0.36)
+      g.translateBy(x: ec.x, y: ec.y); g.scaleBy(x: pop, y: pop); g.translateBy(x: -ec.x, y: -ec.y)
+      drawFace(g, in: CGRect(x: ec.x - 90, y: ec.y - 40, width: 180, height: 80), look: end, who: who, ink: rgb(1, 1, 1), dark: true); g.restoreGState()
+      drawText(g, attributed("Roomie lives in\nyour menu bar.", 34, .heavy, NSColor(white: 1, alpha: a), center: true), in: CGRect(x: 0, y: FH*0.5, width: SW, height: 90))
+      drawText(g, attributed("Free for Mac\nlesheess.github.io/small-living-things", 15, .semibold, NSColor(white: 1, alpha: 0.7*a), center: true), in: CGRect(x: 0, y: FH*0.5 + 100, width: SW, height: 44)) }
+    if let dir = stills, f % (Int(ProcessInfo.processInfo.environment["ROOMIE_STILLS_EVERY"] ?? "15") ?? 15) == 0, let im = g.makeImage() { writePNG(im, "\(dir)/\(String(format: "%05.2f", t)).png") }
+    CVPixelBufferUnlockBaseAddress(pb, [])
+    if !adaptor.append(pb, withPresentationTime: CMTime(value: CMTimeValue(f), timescale: CMTimeScale(FPS))) { print("append failed at frame", f, String(describing: writer.error)); break }
+  }
+  input.markAsFinished(); let sem = DispatchSemaphore(value: 0); writer.finishWriting { sem.signal() }; sem.wait()
+  guard writer.status == .completed else { print("video:", String(describing: writer.error)); exit(1) }
+  if heartsAt < 0 { print("the stroke never ended in hearts"); exit(1) }
+
+  /* ---- the sound: a soft lullaby loop, a swish per stroke, a purr while stroked, a sparkle for the hearts,
+     a pleased little "mm" under their line, the loop to the end ---- */
+  let SR = 44100.0, total = Int(DUR*SR); var ML = [Float](repeating: 0, count: total), MR = ML
+  var seed: UInt64 = 0x9e3779b97f4a7c15
+  func rnd() -> Double { seed = seed &* 6364136223846793005 &+ 1442695040888963407; return Double(seed >> 11)/Double(1 << 53)*2 - 1 }
+  func put(_ t0: Double, _ dur: Double, pan: Double = 0, _ f: (Double) -> Double) {
+    let i0 = Int(t0*SR), n = Int(dur*SR), gl = Float(1 - max(0, pan)), gr = Float(1 + min(0, pan))
+    for k in 0..<n { let j = i0 + k; if j < 0 || j >= total { continue }; let v = Float(f(Double(k)/SR)); ML[j] += v*gl; MR[j] += v*gr } }
+  func tone(_ t: Double, _ f0: Double, _ dur: Double, _ amp: Double, harm: Int, decay: Double, bright: Double, pan: Double = 0) {
+    put(t, dur, pan: pan) { u in var v = 0.0
+      let att = min(1, u/0.01), rel = min(1, (dur - u)/0.05)
+      for h in 1...harm { v += sin(2*Double.pi*f0*Double(h)*u)/Double(h)*exp(-u*bright*Double(h - 1)) }
+      return amp*v*exp(-u*decay)*att*rel } }
+  func glide(_ t: Double, _ dur: Double, from f0: Double, to f1: Double, _ amp: Double, pan: Double = 0, decay: Double = 10) {
+    var ph = 0.0
+    put(t, dur, pan: pan) { u in let f = f0*pow(f1/f0, min(1, u/dur)); ph += 2*Double.pi*f/SR
+      return amp*sin(ph)*exp(-u*decay)*min(1, u/0.004)*min(1, (dur - u)/0.01) } }
+  func bell(_ t: Double, _ f: Double, _ amp: Double, pan: Double = 0) {
+    put(t, 1.6, pan: pan) { u in
+      let w = 2*Double.pi*f*u, v = sin(w) + 0.35*sin(2.76*w)*exp(-u*6) + 0.15*sin(5.4*w)*exp(-u*12)
+      return amp*v*exp(-u*2.8)*min(1, u/0.002) } }
+  /* the loop: a music box over Cmaj7, Am7, Fmaj7, G in eighths at 100 bpm, a round soft bass on the bar */
+  func lullaby(from a: Double, to b: Double, gain: Double) {
+    let chords: [[Double]] = [[261.63, 329.63, 392.0, 493.88], [220.0, 261.63, 329.63, 392.0], [174.61, 220.0, 261.63, 329.63], [196.0, 246.94, 293.66, 392.0]]
+    let bass = [65.41, 55.0, 87.31, 98.0], skip = [0, 2, 3, 1, 2, 3, 1, 2]
+    var k = 0
+    while true { let t = a + Double(k)*0.3; if t >= b - 0.01 { break }
+      let bar = (k/8) % 4, e = k % 8
+      bell(t, chords[bar][skip[e]]*2, (e == 0 ? 0.07 : 0.05)*gain, pan: e % 2 == 0 ? -0.3 : 0.3)
+      if e == 0 || e == 4 { tone(t, bass[bar]*2, 1.1, 0.1*gain, harm: 3, decay: 2.2, bright: 2.5) }
+      k += 1 } }
+  lullaby(from: 0.05, to: DUR - 0.2, gain: 1)
+  /* a swish for every sweep, a little louder as the pointer passes over the middle, panned with it */
+  func swishes(from a: Double, count: Int) {
+    for n in 0..<count { var lp = 0.0, lp2 = 0.0; let goingRight = n % 2 == 0
+      put(a + Double(n)*HALF, HALF, pan: goingRight ? 0.25 : -0.25) { u in
+        let x = rnd(); lp += 0.25*(x - lp); lp2 += 0.04*(x - lp2)
+        return 0.11*(lp - lp2)*pow(sin(Double.pi*u/HALF), 2) } } }
+  swishes(from: s1, count: 8); swishes(from: s2, count: 4)
+  /* the purr: soft noise in pulses 26 times a second, breathing in and out */
+  func purr(from a: Double, to b: Double) {
+    var lp = 0.0, lp2 = 0.0; let d = b - a
+    put(a, d) { u in let x = rnd(); lp += 0.06*(x - lp); lp2 += 0.012*(x - lp2)
+      let pulse = pow(max(0, sin(2*Double.pi*26*u*(u.truncatingRemainder(dividingBy: 1.8) < 0.85 ? 1 : 0.88))), 4)
+      let breath = 0.55 + 0.45*sin(2*Double.pi*u/1.8 - 1.2), fade = min(1, u/0.35, (d - u)/0.4)
+      return 2.4*(lp - lp2*0.6)*pulse*breath*fade } }
+  purr(from: s1 + 0.25, to: s1End + 0.55); purr(from: s2 + 0.15, to: s2End + 0.5)
+  /* the hearts: a sparkle up, and a two-beat thump under them */
+  for (k, f) in [1046.5, 1318.5, 1568.0, 2093.0].enumerated() { bell(heartsAt + Double(k)*0.07, f, 0.07, pan: Double(k - 2)*0.2) }
+  for b in [0.55, 0.85, 1.35, 1.65] { tone(heartsAt + b, 110, 0.18, 0.16, harm: 3, decay: 18, bright: 3) }
+  /* the teleport, out and back; a pleased "mm" (two warm notes up) under their line */
+  glide(tSay, 0.12, from: 500, to: 1100, 0.12); glide(tFold + 0.12, 0.12, from: 1100, to: 600, 0.1)
+  tone(tSay + 0.35, 392.0, 0.5, 0.11, harm: 5, decay: 2.5, bright: 1.4); tone(tSay + 0.62, 523.25, 0.8, 0.11, harm: 5, decay: 2, bright: 1.4)
+  /* the end card's hearts */
+  for (k, f) in [1046.5, 1318.5, 1568.0, 2093.0].enumerated() { bell(tLove + Double(k)*0.07, f, 0.06, pan: Double(k - 2)*0.2) }
+  let fadeAt = DUR - 1.4
+  for j in 0..<total { let t = Double(j)/SR, g = Float(t > fadeAt ? max(0, 1 - (t - fadeAt)/1.2) : 1)
+    ML[j] = tanhf(ML[j]*1.1)*0.9*g; MR[j] = tanhf(MR[j]*1.1)*0.9*g }
+  let fmt = AVAudioFormat(standardFormatWithSampleRate: SR, channels: 2)!, buf = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: AVAudioFrameCount(total))!
+  buf.frameLength = AVAudioFrameCount(total)
+  for j in 0..<total { buf.floatChannelData![0][j] = ML[j]; buf.floatChannelData![1][j] = MR[j] }
+  try? FileManager.default.removeItem(at: aURL)
+  do { let af = try AVAudioFile(forWriting: aURL, settings: fmt.settings); try af.write(from: buf) } catch { print("audio:", error); exit(1) }
+
+  let comp = AVMutableComposition(), va = AVURLAsset(url: vURL), aa = AVURLAsset(url: aURL)
+  let range = CMTimeRange(start: .zero, duration: CMTime(seconds: DUR, preferredTimescale: 600))
+  guard let vt = va.tracks(withMediaType: .video).first, let at = aa.tracks(withMediaType: .audio).first,
+        let cv = comp.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid),
+        let ca = comp.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) else { print("no tracks"); exit(1) }
+  try! cv.insertTimeRange(range, of: vt, at: .zero); try! ca.insertTimeRange(range, of: at, at: .zero)
+  try? FileManager.default.removeItem(at: out)
+  let ex = AVAssetExportSession(asset: comp, presetName: AVAssetExportPresetHighestQuality)!
+  ex.outputURL = out; ex.outputFileType = .mp4
+  let s2x = DispatchSemaphore(value: 0); ex.exportAsynchronously { s2x.signal() }; s2x.wait()
+  try? FileManager.default.removeItem(at: base)
+  print("wrote", args[i + 1], "hearts at", String(format: "%.2f", heartsAt), ex.status == .completed ? "" : "\(String(describing: ex.error))"); exit(0)
+}
 if let i = args.firstIndex(of: "--video"), i + 1 < args.count {
   /* the film for the launch, drawn by the app itself frame by frame: a close-up of a MacBook's menu bar, the walk nudge
      teleporting out of the bar into the notch, "Going" clicked, two minutes later the roommate catches you, and an end card.
