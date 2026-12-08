@@ -1760,7 +1760,7 @@ if let i = args.firstIndex(of: "--dancefilm"), i + 1 < args.count {
     g.setFillColor(rgb(0.02, 0.02, 0.025)); g.fill(CGRect(x: 0, y: 0, width: SW, height: FH))
     /* the bezel carries one line while the song starts */
     if t < 3.4 { let a = CGFloat(min(1, t/0.3, (3.4 - t)/0.4))
-      drawText(g, attributed("Put a song on.", 30, .heavy, NSColor(white: 1, alpha: 0.92*a), center: true), in: CGRect(x: 0, y: Y0*0.5 - 20, width: SW, height: 44)) }
+      drawText(g, attributed("Put a song on.", 30, .heavy, NSColor(white: 1, alpha: 0.92*a), center: true), in: CGRect(x: 0, y: Y0 - 50, width: SW, height: 44)) }   /* low in the bezel: Instagram's header covers the top 250 px */
     g.saveGState(); g.translateBy(x: 0, y: Y0); g.clip(to: CGRect(x: 0, y: 0, width: SW, height: SH))
     /* the camera: from the whole bar to their face, centred */
     let k = e3((t - zoomFrom)/(zoomTo - zoomFrom)), z = 1 + (Z - 1)*k
@@ -1960,7 +1960,7 @@ if let i = args.firstIndex(of: "--pokefilm"), i + 1 < args.count {
     g.setFillColor(rgb(0.02, 0.02, 0.025)); g.fill(CGRect(x: 0, y: 0, width: SW, height: FH))
     /* the bezel carries the warning until the third poke */
     if t < 3.1 { let a = CGFloat(min(1, t/0.3, (3.1 - t)/0.35))
-      drawText(g, attributed("Don't poke them.", 30, .heavy, NSColor(white: 1, alpha: 0.92*a), center: true), in: CGRect(x: 0, y: Y0*0.5 - 20, width: SW, height: 44)) }
+      drawText(g, attributed("Don't poke them.", 30, .heavy, NSColor(white: 1, alpha: 0.92*a), center: true), in: CGRect(x: 0, y: Y0 - 50, width: SW, height: 44)) }   /* low in the bezel: Instagram's header covers the top 250 px */
     g.saveGState(); g.translateBy(x: 0, y: Y0); g.clip(to: CGRect(x: 0, y: 0, width: SW, height: SH))
     let cm = cam(t)
     g.translateBy(x: cm.c.x, y: cm.c.y); g.scaleBy(x: cm.z, y: cm.z); g.translateBy(x: -cm.p.x, y: -cm.p.y)
@@ -2129,7 +2129,7 @@ if let i = args.firstIndex(of: "--petfilm"), i + 1 < args.count {
     g.setFillColor(rgb(0.02, 0.02, 0.025)); g.fill(CGRect(x: 0, y: 0, width: SW, height: FH))
     /* the bezel says what to do until the first stroke ends */
     if t < s1End + 0.3 { let a = CGFloat(min(1, t/0.3, (s1End + 0.3 - t)/0.35))
-      drawText(g, attributed("Pet them.", 30, .heavy, NSColor(white: 1, alpha: 0.92*a), center: true), in: CGRect(x: 0, y: Y0*0.5 - 20, width: SW, height: 44)) }
+      drawText(g, attributed("Pet them.", 30, .heavy, NSColor(white: 1, alpha: 0.92*a), center: true), in: CGRect(x: 0, y: Y0 - 50, width: SW, height: 44)) }   /* low in the bezel: Instagram's header covers the top 250 px */
     g.saveGState(); g.translateBy(x: 0, y: Y0); g.clip(to: CGRect(x: 0, y: 0, width: SW, height: SH))
     let cm = cam(t)
     g.translateBy(x: cm.c.x, y: cm.c.y); g.scaleBy(x: cm.z, y: cm.z); g.translateBy(x: -cm.p.x, y: -cm.p.y)
