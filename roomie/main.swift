@@ -645,10 +645,14 @@ func glyphImage(_ look: FaceLook, who: Who?, dim: Bool = false, scale: CGFloat =
   /* a template is painted by macOS in one colour; while hearts, tears, sweat or spirals show, it is drawn as is */
   img.isTemplate = !fx && !USE_V2 && scale >= 0.99 && puff < 0; return img
 }
-func glyphCG(_ look: FaceLook, who: Who?, dim: Bool = false, scale: CGFloat = 1, squash: CGFloat = 0, puff: Double = -1, dark: Bool, px: CGFloat = 2) -> CGImage {
+func glyphCG(_ look: FaceLook, who: Who?, dim: Bool = false, scale: CGFloat = 1, squash: CGFloat = 0, puff: Double = -1, dark: Bool, px: CGFloat = 2, away: CGFloat = 0) -> CGImage {
   let w = EyesView.eyeH*2.22 + 10, h: CGFloat = 22
   let fx = look.tear != nil || look.sweat != nil || look.sparkle != nil || [look.l, look.r].contains { $0.closed == nil && ($0.heart > 0.02 || $0.spiral > 0.5) }
-  return bitmap(CGSize(width: w, height: h), scale: px) { g in paintGlyph(g, CGRect(x: 0, y: 0, width: w, height: h), look, who: who, dim: dim, scale: scale, squash: squash, puff: puff, fx: fx, dark: dark) } }
+  let look = awayLook(look, away)
+  return bitmap(CGSize(width: w, height: h), scale: px) { g in
+    if away > 0.001 { g.setAlpha(1 - (1 - (dark ? AWAY_ALPHA.dark : AWAY_ALPHA.light))*away); g.beginTransparencyLayer(auxiliaryInfo: nil) }
+    defer { if away > 0.001 { g.endTransparencyLayer() } }
+    paintGlyph(g, CGRect(x: 0, y: 0, width: w, height: h), look, who: who, dim: dim, scale: scale, squash: squash, puff: puff, fx: fx, dark: dark) } }
 func paintGlyph(_ g: CGContext, _ rect: CGRect, _ look: FaceLook, who: Who?, dim: Bool, scale: CGFloat, squash: CGFloat, puff: Double, fx: Bool, dark: Bool) {
     let eh = EyesView.eyeH, fw = eh*2.22
     let ink = fx ? (dark ? rgb(1, 1, 1) : rgb(0, 0, 0, 0.85)) : rgb(0, 0, 0)
@@ -674,6 +678,14 @@ func ballImage(_ look: FaceLook, who: Who?) -> NSImage {
   return img
 }
 
+/* while they are in the island their eyes in the bar are shut: the thin lines of sleep, dim and still, so no hole is left.
+   k 0 at home, 1 away; with it goes everything that moves or calls for attention */
+let AWAY_ALPHA: (dark: CGFloat, light: CGFloat) = (0.34, 0.38)
+func awayLook(_ f: FaceLook, _ k: CGFloat) -> FaceLook { guard k > 0.001 else { return f }
+  var o = FaceLook(); let u = 1 - k; o.hop = f.hop*u; o.squash = f.squash*u; o.tilt = f.tilt*u; o.dx = f.dx*u
+  func lid(_ e: EyeLook) -> EyeLook { var q = e; let was: CGFloat = e.closed != nil ? 1 : e.shut, sm: CGFloat = e.closed != nil ? (e.closed == .joy ? 1 : 0) : e.smile
+    q.closed = nil; q.shut = max(was, k); q.smile = sm*u; q.px *= u; q.py *= u; q.up *= u; q.ang *= u; q.low *= u; q.heart *= u; q.spiral *= u; q.scale = 1 + (e.scale - 1)*u; return q }
+  o.l = lid(f.l); o.r = lid(f.r); return o }
 /* the same face is not drawn twice: a look, rounded to what can be seen at menu-bar size */
 func signature(_ f: FaceLook, fine k: CGFloat = 1) -> [Int] {
   func q(_ e: EyeLook) -> [Int] {
@@ -2758,15 +2770,15 @@ if let i = args.firstIndex(of: "--moves"), i + 1 < args.count {
   writePNG(img, args[i + 1]); exit(0)
 }
 if let i = args.firstIndex(of: "--tele"), i + 1 < args.count {
-  /* the teleport in the menu bar, frame by frame: leaving (swell, squeeze, puff) and coming back (pop, puff);
-     both of them, on a dark bar and on a light one */
-  let frames: [(CGFloat, CGFloat, Double)] = [(1, 0, -1), (1.1, 0, -1), (0.7, 0.55, -1), (0.15, 0.95, 0.05), (0, 0, 0.2), (0, 0, 0.4), (0.6, 0, 0.08), (1.12, 0, 0.2), (1, 0, 0.45)]
+  /* leaving for the island and coming back, in the menu bar: the eyes shut and dim, then open; dark bar and light */
+  let frames: [CGFloat] = [0, 0.3, 0.6, 0.85, 1, 1, 0.7, 0.35, 0]
   let fw: CGFloat = EyesView.eyeH*2.22 + 10, sc: CGFloat = 4, rows: [(Who, Bool)] = [(.madam, true), (.madam, false), (.gentleman, true), (.gentleman, false)]
   let img = bitmap(CGSize(width: fw*sc*CGFloat(frames.count), height: 22*sc*CGFloat(rows.count))) { g in
     for (j, row) in rows.enumerated() { let y = 22*sc*CGFloat(j)
       g.setFillColor(row.1 ? rgb(0.15, 0.15, 0.17) : rgb(0.9, 0.9, 0.93)); g.fill(CGRect(x: 0, y: y, width: fw*sc*CGFloat(frames.count), height: 22*sc))
       for (k, f) in frames.enumerated() {
-        let im = glyphImage(FaceLook(), who: row.0, scale: f.0, squash: f.1, puff: f.2, baked: row.1)
+        var lk = FaceLook(); lk.l.px = 0.3; lk.r.px = 0.3; if k == 5 { lk.tear = 0.4; lk.zzz = 1; lk.l.closed = .joy; lk.r.closed = .joy; lk.squash = 0.5 }   /* whatever they feel, away is the same */
+        let im = NSImage(cgImage: glyphCG(lk, who: row.0, dark: row.1, px: 8, away: f), size: NSSize(width: fw, height: 22))
         NSGraphicsContext.saveGraphicsState(); NSGraphicsContext.current = NSGraphicsContext(cgContext: g, flipped: true)
         im.draw(in: NSRect(x: fw*sc*CGFloat(k), y: y, width: fw*sc, height: 22*sc), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
         NSGraphicsContext.restoreGraphicsState() } } }
@@ -3202,7 +3214,7 @@ final class App: NSObject, NSApplicationDelegate {
   @objc func openPlayground() { playground.show() }
   var cpuPrev: (UInt32, UInt32, UInt32, UInt32)? = nil, hotCount = 0, isHot = false, battery: Double? = nil, charging = true
   /* manners: on a call or in full screen they keep counting but say nothing; the quiet hour is the user's own */
-  var busyElsewhere = false, quietUntil: Date? = nil, lastDim = false, lastTele: [Int] = []
+  var busyElsewhere = false, quietUntil: Date? = nil, lastDim = false, lastTele: [Int] = [], homeShut = Spring(0)
   var quiet: Bool { busyElsewhere || (quietUntil.map { Date() < $0 } ?? false) }
   /* 0.9: music. They dance in their own way when a player says a song is on; to the beat if asked to listen */
   let music = Music(), tracker = BeatTracker()
@@ -3532,19 +3544,14 @@ final class App: NSObject, NSApplicationDelegate {
     if clicks.count >= 8 { s.rage = true; clicks.removeAll() }
     let attend: Attend
     switch island.phase { case .hint: attend = .hint(island.since); case .open, .message, .choose, .caught: attend = .card; case .counting: attend = .far; case .hidden, .say: attend = .none }
-    let look = brain.step(now: now, dt: dt, s: s, who: who ?? .madam, attend: attend), sig = signature(look)
+    let look = brain.step(now: now, dt: dt, s: s, who: who ?? .madam, attend: attend), sig = signature(awayLook(look, CGFloat(max(0, min(1, homeShut.x)))))
     var il = look; il.beat = nil; island.look = il                       /* no notes in the pill: they would sit on the words */
     /* on a display that is not the active one, the menu bar dims its icons; so do they */
     let dim: Bool = { guard NSScreen.screens.count > 1, let s = item.button?.window?.screen, let m = NSScreen.main else { return false }; return s != m }()
-    /* teleport: while their face is in the island the bar is empty; they leave with a swell and a squeeze, come back with a pop */
-    var tScale: CGFloat = 1, tSquash: CGFloat = 0, tPuff = -1.0
-    func e3(_ u: Double) -> CGFloat { CGFloat(u < 0.5 ? 4*u*u*u : 1 - pow(-2*u + 2, 3)/2) }
-    if island.hasFace { let u = now - island.arrivedAt
-      if u < 0.05 { tScale = 1 + 0.08*e3(u/0.05) } else if u < 0.14 { let k = e3((u - 0.05)/0.09); tScale = 1.08*(1 - k); tSquash = k } else { tScale = 0 }
-      if u >= 0.1 { tPuff = u - 0.1 } }
-    else { let u = now - island.leftAt - 0.12
-      if u < 0 { tScale = 0 } else if u < 0.6 { tScale = CGFloat(1 - exp(-9*u)*cos(12*u)); tPuff = u } }
-    let tKey = [Int((tScale*40).rounded()), Int((tSquash*20).rounded()), tPuff >= 0 && tPuff < 0.35 ? Int(tPuff*30) : -1]
+    /* while their face is in the island, their eyes here are shut and dim; they open again as the card folds */
+    let gone = island.hasFace || now - island.leftAt < 0.12
+    if gone { homeShut.go(1, 1600, 80, dt) } else { homeShut.go(0, 330, 33, dt) }
+    let away = CGFloat(max(0, min(1, homeShut.x))), tKey = [Int((away*60).rounded())]
     /* dancing changes the face every frame; the menu bar gets it at most 30 times a second */
     let barDark = item.button.map { $0.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua } ?? true
     let danceThrottle = brain.danceAmt > 0.002 && now - lastImgAt < 1.0/60 && tKey == lastTele && dim == lastDim
@@ -3553,7 +3560,7 @@ final class App: NSObject, NSApplicationDelegate {
       CATransaction.begin(); CATransaction.setDisableActions(true)
       /* the layer follows the button's width as it moves between a 2x and a 1x screen, but it only ever grew (45.5, 46, 47…), so the face drifted right until the edge cut the right eye */
       if let b = item.button, faceLayer.frame != b.bounds { faceLayer.frame = b.bounds }
-      faceLayer.contentsScale = px; faceLayer.contents = glyphCG(look, who: who, dim: dim, scale: tScale, squash: tSquash, puff: tPuff, dark: barDark, px: px)
+      faceLayer.contentsScale = px; faceLayer.contents = glyphCG(look, who: who, dim: dim, dark: barDark, px: px, away: away)
       CATransaction.commit() }
     /* the Playground is big: every frame, not only when the menu-bar picture changes */
     /* the Playground is big: it redraws on a four times finer step than the menu bar, and only when something moved */
