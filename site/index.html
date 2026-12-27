@@ -37,16 +37,16 @@
         <h1>Roomie lives in your menu bar.</h1>
         <p class="cues"><span class="cue">Scroll to open
           <svg width="12" height="14" viewBox="0 0 12 14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 1v11M1.5 7.5 6 12l4.5-4.5"/></svg></span>
-          <a class="quick" href="roomie/Roomie.zip?v=0.10.1" download>or download it now · 1 MB</a></p>
+          <a class="quick" href="roomie/Roomie.zip?v=0.11" download>or download it now · 1 MB</a></p>
       </div>
       <div class="outro">
         <p class="lead">A pair of eyes that <b>keeps you company</b>, and keeps an eye on you.</p>
         <div class="get">
-          <a class="btn" href="roomie/Roomie.zip?v=0.10.1" download>Download for Mac</a>
+          <a class="btn" href="roomie/Roomie.zip?v=0.11" download>Download for Mac</a>
           <button class="share" type="button" data-share>Send the link to my Mac</button>
           <button class="play" type="button" data-play aria-pressed="false"><b aria-hidden="true">♪</b> <span>Put a song on</span></button>
         </div>
-        <span class="small">Free · no network · no account · <a href="https://github.com/Lesheess/small-living-things">source on GitHub</a><br>Version 0.10.1 · 1 MB · macOS 13 or later, Apple silicon and&nbsp;Intel</span>
+        <span class="small">Free · no network · no account · <a href="https://github.com/Lesheess/small-living-things">source on GitHub</a><br>Version 0.11 · 1 MB · macOS 13 or later, Apple silicon and&nbsp;Intel</span>
         <p class="phone-note">Roomie is for Macs. Send it to yours.</p>
       </div>
     </div>
@@ -57,9 +57,9 @@
     <p class="dim">You pick one. Two would only argue.</p></div>
     <div class="who">
       <article class="madam">
-        <canvas data-face="madam" role="img" aria-label="Madam's eyes: big and violet, a flick of liner, curled lashes. She looks at you."></canvas>
+        <canvas data-face="madam" role="img" aria-label="Madam's eyes: big and violet, with violet shadow on the lids. She looks at you."></canvas>
         <h3>Madam</h3>
-        <p>Big violet eyes, a flick of liner, curled lashes. Never quite still. Calls you darling.</p>
+        <p>Big violet eyes, shadow to match, and a side-eye now and then. Never quite still. Calls you darling.</p>
         <button class="pick" type="button" data-who="madam">Let her move in</button>
       </article>
       <article class="gentleman">
@@ -74,7 +74,7 @@
   <section class="nudge">
     <h2>They ask you to look away, to walk, and&nbsp;to&nbsp;go&nbsp;to&nbsp;bed.</h2>
     <p class="lead">Every twenty-five minutes, twenty seconds of looking far away; they count, and chime. After a long sit, a walk. Past half past midnight, bed.</p>
-    <figure class="shot"><img src="roomie/media/caught.png" width="640" height="168" alt="Madam's card under the notch: her eyes narrowed, following you, and her line: “Going, you said. Darling, I can see you.”">
+    <figure class="shot"><img src="roomie/media/caught.png?v=0.11" width="640" height="168" alt="Madam's card under the notch: her eyes narrowed, following you, and her line: “Going, you said. Darling, I can see you.”">
       <figcaption>Say you'll walk and stay put, and they will notice.</figcaption></figure>
   </section>
 
@@ -103,7 +103,7 @@
       <li><b>To keep them after a restart:</b> right-click the eyes and choose <kbd>Open at Login</kbd>.</li>
     </ol>
     <p class="small">Don't see them? On a full menu bar, macOS hides icons behind the notch. Quit an app you don't need there, and they will appear.</p>
-    <div class="get"><a class="btn" href="roomie/Roomie.zip?v=0.10.1" download>Download for Mac</a></div>
+    <div class="get"><a class="btn" href="roomie/Roomie.zip?v=0.11" download>Download for Mac</a></div>
     </div>
   </section>
 
@@ -141,13 +141,13 @@
   <span><a href="https://github.com/Lesheess/small-living-things">Source on GitHub ★</a></span>
   <span>Fonts: Lilita One and Golos Text, SIL Open Font License.</span>
 </footer>
-<script src="roomie.js?v=0.14"></script>
+<script src="roomie.js?v=0.15"></script>
 <script src="dance.js?v=0.14"></script>
 <script>/* they start in the laptop, so the page's bar is empty until the scene hands them over;
    if the 3D scene never starts (an old browser), the first screen stays plain, words and buttons showing, and they are in the bar */
 setTimeout(() => { const m = document.querySelector(".mac"); if(m && !m.classList.contains("live")){ m.classList.add("flat"); document.body.classList.remove("mac-on"); } }, 6000);</script>
-<script src="faces.js?v=0.14"></script>
+<script src="faces.js?v=0.15"></script>
 <script src="sky.js?v=0.2"></script>
-<script type="module" src="hero3d.js?v=0.29"></script>
+<script type="module" src="hero3d.js?v=0.30"></script>
 </body>
 </html>

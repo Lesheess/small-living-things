@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quality lab: now and next</title>
+<style>
+  :root { color-scheme: dark; }
+  html, body { margin: 0; background: #0e0f14; color: #d9dadf; font: 500 15px/1.5 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; }
+  .wrap { padding: 20px 16px 32px; display: grid; gap: 16px; justify-items: center; }
+  canvas#view { display: block; border-radius: 14px; }
+  .ctl { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  button { font: inherit; color: #e8e9ee; background: #2c2f37; border: 0; border-radius: 999px; padding: 8px 14px; cursor: pointer; }
+  button[aria-pressed=true] { background: #e8e9ee; color: #111; }
+  canvas[data-roomie] { position: absolute; left: -999px; width: 54px; height: 24px; }
+  #rain { display: none; }
+</style>
+</head>
+<body>
+<canvas data-roomie></canvas><canvas id="rain"></canvas>
+<div class="wrap">
+  <canvas id="view" aria-label="Both roommates, as they are now and as they could be"></canvas>
+  <div class="ctl">
+    <button data-ev="blink">Blink</button><button data-ev="glad">Glad</button><button data-ev="wow">Startle</button><button data-ev="sleep">Sleep</button>
+    <button id="slow" aria-pressed="false">Slow motion</button>
+  </div>
+</div>
+<script src="../../site/roomie.js"></script>
+<script>
+/* Quality, 2026-12-27. Left: the eyes as the app draws them now (site/roomie.js), moods switched in one frame.
+   Right: the same two, but the eye is ONE matte shape. There is no lid drawn over a ball: the opening itself narrows,
+   down to a soft line (shut) or a crescent (glad), and opens again, so nothing is ever swapped. One quiet light spot,
+   no gloss, no liner. Everything moves on springs. */
+const R = window.Roomie, cv = document.getElementById("view"), g = cv.getContext("2d"), D = Math.min(2, devicePixelRatio || 1);
+const W = Math.min(900, innerWidth - 32), COL = W/2, BIG = Math.min(62, COL/5.2), ROW = BIG*2 + 96, H = ROW*2 + 34, BAR_R = 7.5;
+cv.width = W*D; cv.height = H*D; cv.style.width = W + "px"; cv.style.height = H + "px";
+addEventListener("resize", () => { if(Math.min(900, innerWidth - 32) !== W) location.reload(); });
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, k) => a + (b - a)*k, smooth = (a, b, v) => { const k = clamp((v - a)/(b - a), 0, 1); return k*k*(3 - 2*k); };
+/* max and min with a rounded corner of size k */
+const smax = (a, b, k) => { const h = clamp(.5 + .5*(a - b)/k, 0, 1); return lerp(b, a, h) + k*h*(1 - h); }, smin = (a, b, k) => -smax(-a, -b, k);
+
+/* ---------- the new eye ---------- */
+const NEW = {
+  madam: { iris: .66, top: "#1d1538", mid: "#4a3a9e", low: "#8a7be6", lid: -.02, gap: .24, K: 420, C: 31 },
+  gentleman: { iris: .52, top: "#10161c", mid: "#2c3c4a", low: "#5f7789", lid: .3, gap: .24, K: 150, C: 21 } };
+/* e: px, py (-1..1), c (0 open, 1 shut), lead (1: the lower edge leads, as in a smile), bend (+ hangs down, - arches up),
+   lid (how low the upper edge rests), pupil (1 is normal), grow */
+function newEye(c, r0, e, side, who){
+  const st = NEW[who], r = r0*e.grow, tiny = r0 < 12, N = 40, xs = [...Array(N + 1)].map((_, i) => -Math.cos(i/N*Math.PI)*r);
+  const cT = e.lead ? Math.pow(e.c, 1.5) : e.c, cB = e.lead ? Math.min(1, 1 - Math.pow(1 - e.c, 1.6)) : Math.pow(e.c, 1.35);
+  const thick = r*(e.lead ? lerp(.17, .4, .8) : tiny ? .24 : .15), y0 = r*(e.lead ? .22 : .34);
+  const lidY = -r + 2*r*e.lid, rest = x => smax(-Math.sqrt(Math.max(0, r*r - x*x)), lidY - (1 - (x/r)**2)*r*.09, r*.16*clamp(e.lid*6, .001, 1));
+  const line = x => y0 + e.bend*(1 - (x/r)**2)*r, th = x => thick*Math.pow(Math.max(0, 1 - (x/r)**2), e.lead ? .8 : .42);
+  const shut = lerp(1, .84, e.c), T = x => lerp(rest(x), line(x) - th(x)/2, cT), B = x => lerp(Math.sqrt(Math.max(0, r*r - x*x)), line(x) + th(x)/2, cB);
+  const shape = () => { c.beginPath(); xs.forEach((x, i) => i ? c.lineTo(x*shut, T(x)) : c.moveTo(x*shut, T(x))); [...xs].reverse().forEach(x => c.lineTo(x*shut, Math.max(T(x), B(x)))); c.closePath(); };
+  /* her lashes: two soft round-ended strokes curling up off the outer edge, the eye's own colour. They ride on the upper
+     edge and draw in as it shuts (on a shut eye they read as sticks) */
+  if(who === "madam"){ const out = e.lead ? 1 - .35*e.c : 1 - smooth(.35, .8, e.c); if(out > .02){ c.strokeStyle = "#f4f2f8"; c.lineCap = "round"; c.lineWidth = r*(tiny ? .15 : .1);
+    for(const [at, len, a] of [[.74, .27, .8], [.93, .25, .36]]){ const x = side*at*r*shut, y = T(side*at*r) + r*.02, L = r*len*out, dx = Math.cos(a)*side*L, dy = -Math.sin(a)*L;
+      c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + dx*.75, y + dy*.45, x + dx, y + dy - L*.28); c.stroke(); } } }
+  shape(); const wg = c.createLinearGradient(0, -r, 0, r); wg.addColorStop(0, "#ffffff"); wg.addColorStop(1, "#e6e3ee"); c.fillStyle = wg; c.fill();
+  const ia = 1 - smooth(.8, .97, e.c); if(ia <= 0) return;
+  c.save(); shape(); c.clip(); c.globalAlpha *= ia;
+  const ri = r*st.iris*lerp(1, e.pupil, .55), ix = e.px*(r - ri*.86)*.92, iy0 = e.py*(r - ri*.86)*.8 + r*lerp(0, .3, e.c), sq = 1 - .1*Math.hypot(e.px, e.py), an = Math.atan2(e.py, e.px);
+  /* a rim of white stays above the iris while the eye is open: dark on a dark bar, it would bite into the outline */
+  const iy = lerp(Math.max(iy0, T(clamp(ix, -r, r)) + ri + r*.07), iy0, smooth(.08, .45, e.c));
+  c.translate(ix, iy); c.rotate(an); c.scale(sq, 1); c.rotate(-an);
+  const ig = c.createLinearGradient(0, -ri, 0, ri); ig.addColorStop(0, st.top); ig.addColorStop(.55, st.mid); ig.addColorStop(1, st.low);
+  c.fillStyle = ig; c.beginPath(); c.arc(0, 0, ri, 0, 7); c.fill();
+  c.fillStyle = "#0b0912"; c.beginPath(); c.arc(0, 0, ri*.56*e.pupil, 0, 7); c.fill();
+  /* one light spot, always whole: it slips down with the lid instead of being cut by it */
+  const hr = ri*(tiny ? .27 : .2), hx = -ri*.34, hy = Math.max(-ri*.36, T(ix) - iy + hr*1.5);
+  c.fillStyle = "#fff"; c.beginPath(); c.arc(hx, hy, hr, 0, 7); c.fill(); c.restore(); }
+function newFace(c, cx, cy, r, f, who){ const st = NEW[who], off = r*(1 + st.gap/2);
+  c.save(); c.translate(cx, cy + f.bob*r); [f.l, f.r].forEach((e, i) => { const s = i ? 1 : -1; c.save(); c.translate(s*off + e.px*r*.1, e.py*r*.07);
+    c.scale(1 + f.sx, 1 - f.sx); newEye(c, r, e, s, who); c.restore(); }); c.restore(); }
+
+/* ---------- how they move ---------- */
+const spring = v => ({ x: v, v: 0 }), go = (s, t, k, c, dt) => { s.v += (k*(t - s.x) - c*s.v)*dt; s.x += s.v*dt; return s.x; };
+let T = 0, ev = { kind: "none", at: -9 }, slow = false, mouse = null, mouseAt = -9, tgt = { x: .2, y: .1 }, nextTgt = 0, nextEv = 1.5, turn = 0;
+const DUR = { blink: .5, glad: 2, wow: 1.5, sleep: 3.6, none: 0 }, ORDER = ["blink", "glad", "blink", "wow", "blink", "sleep"];
+const fire = kind => { ev = { kind, at: T }; nextEv = T + DUR[kind] + 1.5; };
+const mk = who => ({ who, now: { x: spring(0), y: spring(0) }, x: spring(0), y: spring(0), c: [spring(0), spring(0)], bend: .2, lead: false, pupil: spring(1), grow: spring(1), lid: spring(NEW[who].lid), sx: spring(0) });
+const folk = [mk("madam"), mk("gentleman")];
+/* a blink: down fast, a short hold, up slower */
+const blinkAt = (u, k) => { u /= k; return u < 0 || u > .3 ? 0 : u < .075 ? (u/.075)**2 : u < .105 ? 1 : (1 - (u - .105)/.195)**2.2; };
+function live(p, dt, i){
+  const u = T - ev.at, on = k => ev.kind === k && u < DUR[k], her = p.who === "madam", st = NEW[p.who];
+  let tx = tgt.x, ty = tgt.y; if(on("sleep")){ tx *= .3; ty = .5; }
+  /* now: what the app does (Brain.step): a loose spring, moods as a switch */
+  const [K, C] = her ? [150, 9] : [55, 7.2]; go(p.now.x, tx*.68, K, C, dt); go(p.now.y, ty*.68, K, C, dt);
+  const closed = on("glad") ? "joy" : on("sleep") ? "sleep" : on("blink") && u < .13 ? "blink" : null, eye = () => ({ px: p.now.x.x, py: p.now.y.x, pupil: on("wow") ? .24 : .42, up: on("wow") ? -.3 : 0, ang: 0, closed, spiral: 0, spin: 0, heart: 0 });
+  const old = { l: eye(), r: eye(), tear: null, hop: 0, squash: 0 };
+  /* next */
+  go(p.x, tx, st.K, st.C, dt); go(p.y, ty, st.K, st.C, dt);
+  const glad = on("glad"), sleep = on("sleep"), wow = on("wow"), openC = Math.max(p.c[0].x, p.c[1].x);
+  if(openC < .06){ p.lead = glad; p.bend = glad ? -.62 : her ? .26 : .12; }
+  /* dozing off: the lids sink, catch themselves once, then give in */
+  const doze = sleep ? (u < .55 ? .5*smooth(0, .55, u) : u < .85 ? .5 - .22*smooth(.55, .8, u) : .28 + .72*smooth(.85, 1.6, u)) : 0;
+  const cs = p.c.map((s, j) => { go(s, glad ? 1 : sleep ? doze : 0, glad ? 300 : sleep ? 500 : her ? 210 : 120, glad ? 30 : sleep ? 44 : her ? 25 : 21, dt);
+    return clamp(Math.max(s.x, on("blink") ? blinkAt(u - j*.003, her ? 1 : 1.35) : 0), 0, 1); });
+  go(p.pupil, wow ? .62 : 1, wow ? 420 : 90, wow ? 24 : 16, dt); go(p.grow, wow ? 1.1 : 1, wow ? 480 : 160, wow ? 20 : 20, dt);
+  go(p.lid, wow ? -.02 : st.lid + Math.max(0, p.y.x)*(her ? .1 : .07) - Math.max(0, -p.y.x)*(her ? .04 : .17), wow ? 420 : 130, 23, dt);
+  const speed = (p.c[0].v)*.012; go(p.sx, clamp(glad && u < .5 ? .05*Math.sin(u*Math.PI*2) : 0, -.1, .1) + clamp(speed, -.05, .05), 300, 22, dt);
+  const e = c => ({ px: clamp(p.x.x, -1, 1), py: clamp(p.y.x, -1, 1), c, lead: p.lead, bend: p.bend, lid: p.lid.x, pupil: p.pupil.x, grow: p.grow.x });
+  const hop = glad ? -Math.abs(Math.sin(u*Math.PI*3))*.13*Math.exp(-2.4*u) : 0, breath = sleep && u > 1.5 ? Math.sin((u - 1.5)*2.4)*.035 : 0;
+  return { old, next: { l: e(cs[0]), r: e(cs[1]), bob: hop + breath, sx: p.sx.x } }; }
+
+cv.addEventListener("pointermove", e => { const b = cv.getBoundingClientRect(); mouse = { x: e.clientX - b.left, y: e.clientY - b.top }; mouseAt = T; });
+function tick(dt){
+  T += dt; if(T > nextEv) fire(ORDER[turn++ % ORDER.length]);
+  if(mouse && T - mouseAt < 3){ const x = (mouse.x % COL) - COL/2, y = (mouse.y % ROW) - ROW*.42, d = Math.hypot(x, y) || 1, k = Math.min(1, d/170); tgt = { x: x/d*k, y: y/d*k }; }
+  else if(T > nextTgt){ const a = Math.random()*6.28, k = .35 + Math.random()*.6; tgt = { x: Math.cos(a)*k, y: Math.sin(a)*k*.7 }; nextTgt = T + 1 + Math.random()*1.4; }
+  let f; const n = 4; for(let i = 0; i < n; i++) f = folk.map((p, j) => live(p, dt/n, j)); return f; }
+function paint(f){
+  g.setTransform(D, 0, 0, D, 0, 0); g.fillStyle = "#17181f"; g.fillRect(0, 0, W, H);
+  g.font = "600 14px -apple-system, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = "#9b9daa"; g.fillText("Now", COL/2, 20); g.fillText("Next", COL*1.5, 20);
+  f.forEach((q, j) => { const who = folk[j].who, cy = 34 + j*ROW + BIG + 22, by = 34 + j*ROW + ROW - 26;
+    R.drawFace(g, COL/2, cy, BIG, q.old, who); newFace(g, COL*1.5, cy, BIG, q.next, who);
+    g.fillStyle = "#2b2f57"; g.fillRect(0, by - 15, W, 30); R.drawFace(g, COL/2, by, BAR_R, q.old, who); newFace(g, COL*1.5, by, BAR_R, q.next, who); });
+  g.fillStyle = "#0e0f14"; g.fillRect(COL - 1, 0, 2, H); }
+let last = 0; function frame(t){ const dt = Math.min(.033, (t - last)/1000 || .016)*(slow ? .2 : 1); last = t; paint(tick(dt)); requestAnimationFrame(frame); }
+requestAnimationFrame(frame);
+document.querySelectorAll("[data-ev]").forEach(b => b.onclick = () => fire(b.dataset.ev));
+document.getElementById("slow").onclick = e => { slow = !slow; e.currentTarget.setAttribute("aria-pressed", slow); };
+</script>
+</body>
+</html>

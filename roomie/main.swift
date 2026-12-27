@@ -50,6 +50,9 @@ struct EyeLook {
   var scale: CGFloat = 1
   var heart: CGFloat = 0                          /* > 0: the pupil is a heart this big (it springs past 1) */
   var low: CGFloat = 0                            /* the lower lid pushed up: a squint */
+  /* how far the eye has shut on its way (0 open, 1 shut), and into what: 0 a soft line (blink, sleep), 1 a crescent (glad).
+     `closed` is the same thing already arrived; the Brain turns it into these on springs */
+  var shut: CGFloat = 0, smile: CGFloat = 0
 }
 struct FaceLook { var l = EyeLook(), r = EyeLook(); var tear: CGFloat? = nil; var sweat: CGFloat? = nil; var hop: CGFloat = 0; var squash: CGFloat = 0
   var sparkle: CGFloat? = nil                     /* > nil: little stars twinkle round them; the value is a clock in seconds */
@@ -350,121 +353,100 @@ func drawGlyphEye(_ g: CGContext, c: CGPoint, r R: CGFloat, e: EyeLook, right: B
   g.restoreGState()
 }
 
-/* ---- 0.7 (2026-11-19): THE CARTOON EYES ("v2", from roomie/lab/eyes-v2.html) ----
-   After the glyph and the eyeballs, he brought Pinterest sheets of cartoon eyes and we settled on this in the lab:
-   no outline; a soft white ball lit from the top left; a glossy iris, dark above and lighter toward its lower rim,
-   with two crisp white spots that stay where the light is while the iris moves; lids of the ball's own colour that
-   cast a soft shadow. Madam: a big violet iris, a liner on her lid's edge thickening outward, three curled lashes.
-   The Gentleman: a smaller slate iris, a heavy lid with a firm dark crease. Glad is a tapered crescent. On a light
-   bar the ball gets a faint rim. Not a template image: it is drawn in its own colours everywhere. */
+/* ---- 0.11 (2026-12-27): ONE SHAPE ("Next" in roomie/lab/quality.html) ----
+   The 0.7 cartoon eyes (gloss, a liner, a lid drawn over a ball, moods swapped in one frame) began to look dated.
+   Now an eye is one matte shape: the opening itself. Lids are its edges, so it narrows to a soft line (blink, sleep)
+   or a crescent (glad) and opens again, and nothing is ever swapped. A violet or slate iris, a dark pupil, one light
+   spot that slips down with the lid instead of being cut by it. Madam: rounder, a bigger iris, a matte violet shadow on the lid. The Gentleman: a heavy arched lid, a smaller iris.
+   On a light bar the shape gets a faint rim, and the shut line is dark. */
 let USE_V2 = true
-struct V2Style { let rest: CGFloat, iris: CGFloat, irisC: [CGColor], spot: CGFloat, gap: CGFloat, lashes: Bool }
-let V2_MADAM = V2Style(rest: 0.04, iris: 0.7, irisC: ["#140f20", "#2b2150", "#6e5ecf", "#b1a6f5"].map(hex), spot: 0.25, gap: 0.2, lashes: true)
-let V2_GENT = V2Style(rest: 0.33, iris: 0.5, irisC: ["#0b0d11", "#1c252d", "#435565", "#7d90a2"].map(hex), spot: 0.18, gap: 0.16, lashes: false)
+struct ShapeStyle { let rest: CGFloat, iris: CGFloat, irisC: [CGColor], bend: CGFloat }
+let EYE_GAP: CGFloat = 0.24
+let EYE_MADAM = ShapeStyle(rest: 0.2, iris: 0.66, irisC: ["#1d1538", "#4a3a9e", "#8a7be6"].map(hex), bend: 0.26)
+let EYE_GENT = ShapeStyle(rest: 0.3, iris: 0.52, irisC: ["#10161c", "#2c3c4a", "#5f7789"].map(hex), bend: 0.12)
 func linearL(_ g: CGContext, _ colors: [CGColor], _ locs: [CGFloat], from p0: CGPoint, to p1: CGPoint) {
   let gr = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB)!, colors: colors as CFArray, locations: locs)!
   g.drawLinearGradient(gr, start: p0, end: p1, options: [.drawsBeforeStartLocation, .drawsAfterEndLocation]) }
-func v2LidY(_ R: CGFloat, _ top: CGFloat, _ tilt: CGFloat, _ x: CGFloat, _ right: Bool) -> CGFloat {
-  let s: CGFloat = right ? 1 : -1
-  return -R*1.02 + top*2.04*R + tilt*R*(-x*s/R) - (1 - min(1, (x/R)*(x/R)))*R*0.1*min(1, max(0, top)*4) }
-/* a lash: thick where it grows from the rim, curling out and up to a fine tip */
-func v2Lash(_ g: CGContext, _ R: CGFloat, _ ang: CGFloat, _ len: CGFloat, _ w: CGFloat, _ s: CGFloat) {
-  let bx = s*sin(ang)*R, by = -cos(ang)*R, nx = s*sin(ang), ny = -cos(ang), px = -ny, py = nx, turn = -s*0.8
-  let tx = bx + (nx*cos(turn) - ny*sin(turn))*len, ty = by + (nx*sin(turn) + ny*cos(turn))*len
-  let cx = bx + nx*len*0.62, cy = by + ny*len*0.62, p = CGMutablePath()
-  p.move(to: CGPoint(x: bx + px*w, y: by + py*w)); p.addQuadCurve(to: CGPoint(x: tx, y: ty), control: CGPoint(x: cx + px*w*0.5, y: cy + py*w*0.5))
-  p.addQuadCurve(to: CGPoint(x: bx - px*w, y: by - py*w), control: CGPoint(x: cx - px*w*0.2, y: cy - py*w*0.2)); p.closeSubpath()
-  g.addPath(p); g.fillPath() }
-func v2Eye(_ g: CGContext, R: CGFloat, e: EyeLook, right: Bool, who: Who?, light: Bool, wet: Bool) {
-  let st = who == .gentleman ? V2_GENT : V2_MADAM, madam = who != .gentleman, s: CGFloat = right ? 1 : -1, tiny = R < 12
-  let lashC = light ? hex("#1b1724") : hex("#ece8f6")
-  if e.closed == .joy {
-    /* glad: a crescent, the eye squeezed shut from below, thick in the middle and tapering to fine ends */
-    g.saveGState()
-    let cut = CGMutablePath(); cut.addRect(CGRect(x: -R*2, y: -R*2, width: R*4, height: R*4)); cut.addEllipse(in: CGRect(x: -R*0.84, y: R*0.8 - R*0.84, width: R*1.68, height: R*1.68))
-    g.addPath(cut); g.clip(using: .evenOdd)
-    g.addEllipse(in: CGRect(x: -R*0.78, y: R*0.42 - R*0.78, width: R*1.56, height: R*1.56)); g.clip()
-    linearL(g, light ? [hex("#3a3346"), hex("#1d1924")] : [hex("#ffffff"), hex("#d9d7e1")], [0, 1], from: CGPoint(x: 0, y: -R*0.35), to: CGPoint(x: 0, y: R*0.1))
-    g.restoreGState()
-    if st.lashes { g.saveGState(); g.translateBy(x: 0, y: R*0.42); g.setFillColor(lashC)
-      for (i, a) in [CGFloat(1.0), 1.24].enumerated() { v2Lash(g, R*0.74, a, R*(0.3 - CGFloat(i)*0.06), R*0.07, s) }; g.restoreGState() }
-    return }
-  let shut = e.closed != nil
-  let top: CGFloat = shut ? 0.9 : max(-0.1, min(1.02, st.rest + e.up*(1 - st.rest) + max(0, e.py)*0.1))
-  let tilt = (right ? -e.ang : e.ang)*0.57, bot = e.low, pup = max(0.7, min(1.25, e.pupil/0.42))
+func mixf(_ a: CGFloat, _ b: CGFloat, _ k: CGFloat) -> CGFloat { a + (b - a)*k }
+func ease01(_ a: CGFloat, _ b: CGFloat, _ v: CGFloat) -> CGFloat { let k = max(0, min(1, (v - a)/(b - a))); return k*k*(3 - 2*k) }
+/* the larger of two edges, with the corner between them rounded by k */
+func softMax(_ a: CGFloat, _ b: CGFloat, _ k: CGFloat) -> CGFloat { let h = max(0, min(1, 0.5 + 0.5*(a - b)/k)); return mixf(b, a, h) + k*h*(1 - h) }
+func drawEyeShape(_ g: CGContext, R r: CGFloat, e: EyeLook, right: Bool, who: Who?, light: Bool, wet: Bool) {
+  let madam = who != .gentleman, st = madam ? EYE_MADAM : EYE_GENT, s: CGFloat = right ? 1 : -1, tiny = r < 12
+  let c = e.closed != nil ? 1 : max(0, min(1, e.shut)), m = e.closed != nil ? (e.closed == .joy ? 1 : 0) : max(0, min(1, e.smile))
   let gx = max(-1, min(1, e.px/0.68)), gy = max(-1, min(1, e.py/0.68))
-  let ball = CGRect(x: -R, y: -R, width: 2*R, height: 2*R)
-  if light { g.saveGState(); g.setShadow(offset: .zero, blur: R*0.5, color: rgb(0.12, 0.1, 0.2, 0.28)); g.setFillColor(rgb(1, 1, 1)); g.fillEllipse(in: ball); g.restoreGState() }
-  g.saveGState(); g.addEllipse(in: ball); g.clip()
-  radial(g, ["#ffffff", "#f3f2ef", "#d3d1dc"].map(hex), [0, 0.62, 1], from: CGPoint(x: -R*0.3, y: -R*0.38), R*0.05, to: .zero, R*1.05)
-  let ix = gx*R*0.34, iy = gy*R*0.3, ri = R*st.iris*pup
-  if e.spiral > 0.5 {
-    g.setStrokeColor(st.irisC[1]); g.setLineWidth(R*0.13); g.setLineCap(.round); g.beginPath()
-    for k in 0...60 { let q = CGFloat(k)/60, a = e.spin + q * .pi*5, rr = R*0.76*q, pt = CGPoint(x: cos(a)*rr, y: sin(a)*rr); if k == 0 { g.move(to: pt) } else { g.addLine(to: pt) } }
-    g.strokePath()
-  } else if e.heart <= 0.02 {
-    /* the iris: dark above, glowing lighter toward its lower rim, like glass with light coming through */
-    g.saveGState(); g.addEllipse(in: CGRect(x: ix - ri, y: iy - ri, width: 2*ri, height: 2*ri)); g.clip()
-    linearL(g, st.irisC, [0, 0.5, 0.84, 1], from: CGPoint(x: 0, y: iy - ri), to: CGPoint(x: 0, y: iy + ri))
-    g.setFillColor(rgb(0.016, 0.012, 0.03, 0.75)); let pr = ri*0.46; g.fillEllipse(in: CGRect(x: ix - pr, y: iy - ri*0.06 - pr, width: 2*pr, height: 2*pr))
-    g.setFillColor(rgb(1, 1, 1))
-    if !tiny {
-      let sb = R*st.spot*(wet ? 1.25 : 1)
-      g.saveGState(); g.translateBy(x: -R*0.24 + ix*0.3, y: -R*0.27 + iy*0.3); g.rotate(by: -0.5); g.fillEllipse(in: CGRect(x: -sb, y: -sb*0.8, width: 2*sb, height: 1.6*sb)); g.restoreGState()
-      let sr = sb*0.36; g.fillEllipse(in: CGRect(x: R*0.2 + ix*0.3 - sr, y: R*0.2 + iy*0.3 - sr, width: 2*sr, height: 2*sr))
-    }
-    g.restoreGState()
-    if tiny { g.setFillColor(rgb(1, 1, 1)); let sr = R*0.2; g.fillEllipse(in: CGRect(x: -R*0.22 + ix*0.3 - sr, y: -R*0.25 + iy*0.3 - sr, width: 2*sr, height: 2*sr)) }
-  }
-  /* lids: the ball's own colour, a touch deeper, with a soft shadow on the ball under their edge */
-  let N = 28, xs = (0...N).map { -R*1.05 + 2.1*R*CGFloat($0)/CGFloat(N) }
-  func Y(_ x: CGFloat) -> CGFloat { v2LidY(R, top, tilt, x, right) }
-  let small = R < 10
-  if top > -0.05 {
-    if !small {
-    let sh = CGMutablePath(); sh.move(to: CGPoint(x: -R*1.1, y: Y(-R*1.05))); for x in xs { sh.addLine(to: CGPoint(x: x, y: Y(x) + R*0.22)) }
-    sh.addLine(to: CGPoint(x: R*1.1, y: -R*1.2)); sh.addLine(to: CGPoint(x: -R*1.1, y: -R*1.2)); sh.closeSubpath()
-    g.addPath(sh); g.setFillColor(rgb(0.19, 0.14, 0.33, 0.16)); g.fillPath() }
-    let up = CGMutablePath(); up.move(to: CGPoint(x: -R*1.1, y: -R*1.2)); for x in xs { up.addLine(to: CGPoint(x: x, y: Y(x))) }
-    up.addLine(to: CGPoint(x: R*1.1, y: -R*1.2)); up.closeSubpath()
-    g.saveGState(); g.addPath(up); g.clip()
-    linearL(g, madam ? [hex("#fbfaf8"), hex("#e3dfeb")] : (small ? [hex("#f1f0f3"), hex("#dcdae2")] : [hex("#e4e3e9"), hex("#c8c6d1")]), [0, 1], from: CGPoint(x: 0, y: -R), to: CGPoint(x: 0, y: max(-R + 1, Y(0))))
-    g.restoreGState()
-    /* her liner thickens toward the outer corner; his lid has a firm crease, a touch heavier in the middle */
-    let edge = CGMutablePath()
-    let k: CGFloat = small ? 0.7 : 1
-    func wv(_ x: CGFloat) -> CGFloat { if madam { let t = (x*s/R + 1.05)/2.1; return k*(R*0.035 + R*0.105*t*t) }; return k*R*(0.035 + 0.035*(1 - (x/R)*(x/R))) }
-    let a: CGFloat = madam ? 0.3 : 0.4
-    for (i, x) in xs.enumerated() { let pt = CGPoint(x: x, y: Y(x) - wv(x)*a); if i == 0 { edge.move(to: pt) } else { edge.addLine(to: pt) } }
-    for x in xs.reversed() { edge.addLine(to: CGPoint(x: x, y: Y(x) + wv(x)*(1 - a))) }
-    edge.closeSubpath(); g.addPath(edge); g.setFillColor(madam ? hex("#1b1724") : hex("#2b2f37")); g.fillPath()
-  }
-  if bot > 0.02 {
-    let yB = R*1.02 - bot*2*R
-    func YB(_ x: CGFloat) -> CGFloat { yB - (1 - (x/R)*(x/R))*R*0.18 }
-    let lo = CGMutablePath(); lo.move(to: CGPoint(x: -R*1.1, y: R*1.2)); for x in xs { lo.addLine(to: CGPoint(x: x, y: YB(x))) }
-    lo.addLine(to: CGPoint(x: R*1.1, y: R*1.2)); lo.closeSubpath(); g.addPath(lo); g.setFillColor(madam ? hex("#e6e2ec") : hex("#dcdae2")); g.fillPath()
-    g.setStrokeColor(madam ? rgb(0.106, 0.09, 0.14, 0.55) : hex("#2b2f37")); g.setLineWidth(R*0.045); g.beginPath()
-    for (i, x) in xs.enumerated() { let pt = CGPoint(x: x, y: YB(x)); if i == 0 { g.move(to: pt) } else { g.addLine(to: pt) } }; g.strokePath()
-  }
+  /* the upper edge rests at `lid`, tilts with the mood, follows the gaze a little; the lower one rises for a squint */
+  let lid = max(-0.06, min(0.86, st.rest + e.up*(1 - st.rest)*(madam && e.up > 0 ? 0.75 : 1) + max(0, gy)*(madam ? 0.1 : 0.07) - max(0, -gy)*(madam ? 0.12 : 0.17)))
+  let tilt = (right ? -e.ang : e.ang)*0.57, lidY = -r + 2*r*lid, corner = r*0.3*max(0.001, min(1, max(lid*6, abs(tilt)*4)))
+  /* his eyes have no top half: lifted a little, so they sit level with the icons beside them */
+  g.saveGState(); defer { g.restoreGState() }
+  if !madam { g.translateBy(x: 0, y: -r*0.53*min(0.3, max(0, lid))) }
+  /* a lid is an arch, high in the middle and falling to the corners; flat, it looked as if the eye had been cut off */
+  let bow: CGFloat = madam ? 0.24 : 0.42
+  /* in a smile the lower edge leads; in a blink the upper one does */
+  let cT = mixf(c, pow(c, 1.5), m), cB = mixf(pow(c, 1.35), min(1, 1 - pow(1 - c, 1.6)), m)
+  let thick = r*mixf(tiny ? 0.24 : 0.15, 0.354, m), y0 = r*mixf(0.34, 0.22, m), bend = mixf(st.bend, -0.62, m), thp = mixf(0.42, 0.8, m), sq = mixf(1, 0.84, c)
+  func dome(_ x: CGFloat) -> CGFloat { max(0, 1 - (x/r)*(x/r)) }
+  func th(_ x: CGFloat) -> CGFloat { thick*pow(dome(x), thp) }
+  func line(_ x: CGFloat) -> CGFloat { y0 + bend*dome(x)*r }
+  func edge(_ x: CGFloat) -> CGFloat { lidY - tilt*x*s + (0.7 - dome(x))*r*bow }
+  func top(_ x: CGFloat) -> CGFloat { mixf(softMax(-r*sqrt(dome(x)), edge(x), corner), line(x) - th(x)/2, cT) }
+  func floor(_ x: CGFloat) -> CGFloat { var y = r*sqrt(dome(x))
+    if e.low > 0.01 { y = -softMax(-y, -(r*0.94 - e.low*2*r + dome(x)*r*0.05), r*0.34*min(1, e.low*5)) }
+    return y }
+  func bottom(_ x: CGFloat) -> CGFloat { mixf(floor(x), line(x) + th(x)/2, cB) }
+  /* the eye ends where the lid meets the lower edge; past that a drooping lid used to run on as a thin whisker */
+  func end(_ d: CGFloat) -> CGFloat { var a = r*0.55, b = r
+    if edge(d*b) <= floor(d*b) { return b }
+    for _ in 0..<9 { let k = (a + b)/2; if edge(d*k) < floor(d*k) { a = k } else { b = k } }
+    return mixf(a, r, cT) }
+  let N = 40, endL = end(-1), endR = end(1), xs = (0...N).map { (i: Int) -> CGFloat in let u = -cos(CGFloat(i)/CGFloat(N) * .pi); return u*(u < 0 ? endL : endR) }
+  let shape = CGMutablePath(), tops = xs.map(top)
+  for (i, x) in xs.enumerated() { let p = CGPoint(x: x*sq, y: tops[i]); if i == 0 { shape.move(to: p) } else { shape.addLine(to: p) } }
+  for i in stride(from: N, through: 0, by: -1) { shape.addLine(to: CGPoint(x: xs[i]*sq, y: max(tops[i] + th(xs[i])*0.6*(1 - c)*sin(CGFloat(i)/CGFloat(N) * .pi), bottom(xs[i])))) }
+  shape.closeSubpath()
+  /* her eyeshadow (his pick, 2026-12-27): a matte violet lid riding on the upper edge, heavier outward; it folds away as the eye opens wide */
+  if madam {
+    let h = r*mixf(mixf(0.13, 0.36, ease01(-0.06, 0.2, lid)), 0.2, c), under = r*0.05, band = CGMutablePath()
+    for (i, x) in xs.enumerated() { let p = CGPoint(x: x*sq, y: tops[i] + under*sin(CGFloat(i)/CGFloat(N) * .pi)); if i == 0 { band.move(to: p) } else { band.addLine(to: p) } }
+    for i in stride(from: N, through: 0, by: -1) { let u = (xs[i] + endL)/(endL + endR), o = right ? u : 1 - u
+      band.addLine(to: CGPoint(x: xs[i]*sq, y: tops[i] - h*pow(max(0, sin(.pi*u)), 0.62)*(0.7 + 0.5*o))) }
+    band.closeSubpath(); g.addPath(band); g.setFillColor(hex("#8b7ce0")); g.fillPath() }
+  /* the shape. On a light bar: a faint rim and shadow, and it darkens as it shuts, or the line would be lost */
+  let dark = light ? ease01(0.72, 1, c) : 0
+  func shade(_ a: CGFloat, _ b: CGFloat, _ d: CGFloat) -> CGColor { rgb(mixf(a, 0.14, dark), mixf(b, 0.12, dark), mixf(d, 0.18, dark)) }
+  if light { g.saveGState(); g.setShadow(offset: .zero, blur: r*0.45, color: rgb(0.12, 0.1, 0.2, 0.26*(1 - dark))); g.addPath(shape); g.setFillColor(shade(1, 1, 1)); g.fillPath(); g.restoreGState() }
+  g.saveGState(); g.addPath(shape); g.clip()
+  linearL(g, [shade(1, 1, 1), shade(0.902, 0.89, 0.933)], [0, 1], from: CGPoint(x: 0, y: -r), to: CGPoint(x: 0, y: r))
+  let ia = (1 - ease01(0.76, 0.92, c))*(1 - ease01(0.02, 0.2, e.heart)), dz = ease01(0.3, 0.6, e.spiral)
+  if ia > 0 && dz < 1 {
+    let pup = max(0.55, min(1.3, e.pupil/0.42)), ri = r*st.iris*mixf(1, pup, 0.55), room = r - ri*0.86
+    let ix = gx*room*0.8, iy0 = gy*room*0.8 + r*0.3*c
+    /* a rim of white stays above the iris while the eye is well open: dark on a dark bar, it would bite into the outline */
+    let rim = (1 - ease01(0.08, 0.45, c))*(1 - ease01(0.34, 0.5, lid))*(1 - ease01(0.05, 0.25, e.low))
+    let tx = top(max(-r, min(r, ix))), iy = mixf(iy0, max(iy0, tx + ri + r*0.07), rim), an = atan2(gy, gx)
+    g.saveGState(); g.setAlpha(ia*(1 - dz)); g.beginTransparencyLayer(auxiliaryInfo: nil)
+    g.translateBy(x: ix, y: iy); g.rotate(by: an); g.scaleBy(x: 1 - 0.1*min(1, hypot(gx, gy)), y: 1); g.rotate(by: -an)
+    g.saveGState(); g.addEllipse(in: CGRect(x: -ri, y: -ri, width: 2*ri, height: 2*ri)); g.clip()
+    linearL(g, st.irisC, [0, 0.55, 1], from: CGPoint(x: 0, y: -ri), to: CGPoint(x: 0, y: ri)); g.restoreGState()
+    let pr = ri*0.56*pup; g.setFillColor(hex("#0b0912")); g.fillEllipse(in: CGRect(x: -pr, y: -pr, width: 2*pr, height: 2*pr))
+    let hr = ri*(tiny ? 0.27 : 0.2)*(wet ? 1.35 : 1), hx = -ri*0.34, hy = max(-ri*0.36, tx - iy + hr*1.5)
+    g.setFillColor(rgb(1, 1, 1)); g.fillEllipse(in: CGRect(x: hx - hr, y: hy - hr, width: 2*hr, height: 2*hr))
+    g.endTransparencyLayer(); g.restoreGState() }
+  if dz > 0 && ia > 0 {
+    g.saveGState(); g.setAlpha(ia*dz); g.setStrokeColor(st.irisC[1]); g.setLineWidth(r*0.13); g.setLineCap(.round); g.beginPath()
+    for k in 0...60 { let q = CGFloat(k)/60, a = e.spin + q * .pi*5, rr = r*0.74*q*mixf(0.6, 1, dz), pt = CGPoint(x: cos(a)*rr, y: sin(a)*rr); if k == 0 { g.move(to: pt) } else { g.addLine(to: pt) } }
+    g.strokePath(); g.restoreGState() }
   g.restoreGState()
-  if light { g.setStrokeColor(rgb(0.15, 0.12, 0.24, 0.42)); g.setLineWidth(max(1, R*0.1)); g.strokeEllipse(in: ball) }
-  /* her lashes leave the rim where the lid meets it, curling out and up */
-  if st.lashes {
-    let yL = max(-R*0.999, min(R*0.999, Y(s*R*0.9))), lidAng = acos(-yL/R)
-    g.setFillColor(lashC)
-    for (i, a) in [CGFloat(0.78), 1.05, 1.32].enumerated() { v2Lash(g, R*0.98, max(a, lidAng + 0.1 + CGFloat(i)*0.27), R*(0.4 - CGFloat(i)*0.06), R*0.075, s) }
-  }
+  if light && dark < 1 { g.addPath(shape); g.setLineJoin(.round); g.setStrokeColor(rgb(0.15, 0.12, 0.24, 0.42*(1 - dark))); g.setLineWidth(max(0.9, r*0.07)); g.strokePath() }
   /* in love the iris is a heart, and it may grow past the eye */
-  if e.heart > 0.02 && !shut {
-    let hw = R*0.74*e.heart; g.saveGState(); g.translateBy(x: ix*0.3, y: iy*0.3 + R*0.05)
-    g.addPath(heartPath(hw)); g.clip(); linearL(g, [hex("#e59392"), hex("#c45a59")], [0, 1], from: CGPoint(x: 0, y: -hw), to: CGPoint(x: 0, y: hw))
-    g.setFillColor(rgb(1, 1, 1)); g.translateBy(x: -hw*0.45, y: -hw*0.32); g.rotate(by: -0.6); g.fillEllipse(in: CGRect(x: -hw*0.2, y: -hw*0.14, width: hw*0.4, height: hw*0.28)); g.restoreGState()
-  }
+  let ha = 1 - ease01(0.3, 0.7, c)
+  if e.heart > 0.02 && ha > 0 {
+    let hw = r*0.74*e.heart; g.saveGState(); g.setAlpha(ha); g.translateBy(x: gx*r*0.1, y: gy*r*0.09 + r*0.05)
+    g.addPath(heartPath(hw)); g.clip(); linearL(g, [hex("#dd7b79"), hex("#c45a59")], [0, 1], from: CGPoint(x: 0, y: -hw), to: CGPoint(x: 0, y: hw)); g.restoreGState() }
 }
 func drawV2Face(_ g: CGContext, in box: CGRect, look: FaceLook, who: Who?, light: Bool) {
-  let st = who == .gentleman ? V2_GENT : V2_MADAM
-  let R0 = min(box.height/2*0.94, box.width/(4 + st.gap)), cx = box.midX, cy = box.midY + look.hop
+  let R0 = min(box.height/2*0.94, box.width/(4 + EYE_GAP)), cx = box.midX, cy = box.midY + look.hop
   g.saveGState(); defer { g.restoreGState() }
   if look.beat != nil { drawNotes(g, cx: cx, cy: box.midY, R0: R0, look: look, who: who, light: light) }
   /* dancing: the whole face slides and tilts about its centre */
@@ -474,10 +456,9 @@ func drawV2Face(_ g: CGContext, in box: CGRect, look: FaceLook, who: Who?, light
   for i in 0..<2 {
     let right = i == 1, e = right ? look.r : look.l, R = R0*e.scale
     let gx = max(-1, min(1, e.px/0.68)), gy = max(-1, min(1, e.py/0.68))
-    let c = CGPoint(x: cx + (right ? 1 : -1)*(R0 + R0*st.gap/2) + gx*R0*0.12, y: cy + gy*R0*0.08); centers.append(c)
+    let c = CGPoint(x: cx + (right ? 1 : -1)*(R0 + R0*EYE_GAP/2) + gx*R0*0.12, y: cy + gy*R0*0.08); centers.append(c)
     g.saveGState(); g.translateBy(x: c.x, y: c.y)
-    if e.closed == .blink || e.closed == .sleep || e.closed == .wince { g.scaleBy(x: 1.04, y: 0.92) }      /* the ball squashes a little as it blinks */
-    v2Eye(g, R: R, e: e, right: right, who: who, light: light, wet: look.tear != nil)
+    drawEyeShape(g, R: R, e: e, right: right, who: who, light: light, wet: look.tear != nil)
     g.restoreGState()
   }
   /* crying: a drop runs down from under each eye and fades */
@@ -698,8 +679,9 @@ func signature(_ f: FaceLook, fine k: CGFloat = 1) -> [Int] {
   func q(_ e: EyeLook) -> [Int] {
     var c = 0; if let k = e.closed { switch k { case .blink: c = 1; case .sleep: c = 2; case .joy: c = 3; case .wince: c = 4; case .cry: c = 5 } }
     if c != 0 { return [c] }
+    if e.shut > 0.985 { return [6, Int(e.smile*30*k)] }
     return [Int((e.px*30*k).rounded()), Int((e.py*30*k).rounded()), Int(e.pupil*40*k), Int((e.up*36*k).rounded()), Int((e.ang*16*k).rounded()),
-            Int(e.spiral*16*k), e.spiral > 0.05 ? Int(e.spin*6*k) : 0, Int(e.scale*80*k), Int(e.heart*48*k), Int((e.low*30*k).rounded())] }
+            Int(e.spiral*16*k), e.spiral > 0.05 ? Int(e.spin*6*k) : 0, Int(e.scale*80*k), Int(e.heart*48*k), Int((e.low*30*k).rounded()), Int((e.shut*40*k).rounded()), Int(e.smile*20*k)] }
   return q(f.l) + [-1] + q(f.r) + [f.tear.map { Int($0*60*k) } ?? -1, f.sweat.map { Int($0*60*k) } ?? -1, Int((f.hop*4*k).rounded()), Int((f.squash*40*k).rounded()), f.sparkle.map { Int($0*20*k) } ?? -1, f.battery.map { Int($0*8) } ?? -1, f.zzz.map { Int($0*12*k) } ?? -1,
                                    Int((f.tilt*120*k).rounded()), Int((f.dx*4*k).rounded()), f.beat.map { Int($0*f.beatLen*30*k) } ?? -1]
 }
@@ -1085,6 +1067,10 @@ struct Senses {
 enum Attend { case none, hint(Double), card, far
   var isNone: Bool { if case .none = self { return true }; return false } }
 
+/* a damped spring, stepped finely enough to stay calm at any frame rate */
+struct Spring { var x: Double, v = 0.0; init(_ x: Double) { self.x = x }
+  mutating func go(_ t: Double, _ k: Double, _ c: Double, _ dt: Double) { let n = max(1, Int((dt/0.004).rounded(.up))), h = dt/Double(n)
+    for _ in 0..<n { v += (k*(t - x) - c*v)*h; x += v*h } } }
 final class Brain {
   var p = [CGPoint(x: 0, y: 0.1), CGPoint(x: 0, y: 0.1)], v = [CGPoint.zero, CGPoint.zero]
   var dizzy = 0.0, hungry = 0.0, hot = 0.0, drowsy = 0.0
@@ -1129,6 +1115,12 @@ final class Brain {
     petUntil = t + 0.4; petTotal += dt; petDir = dir; pokes.removeAll(); grumpUntil = 0
     if cryUntil > t { cryUntil = t } }
 
+  /* Madam's side-eye (2026-12-27): now and then, when nothing asks for her and the pointer rests, she slides her eyes away
+     from it, lets her lids down, one lower than the other, holds it, and comes back. No words. Only the live app turns it on */
+  var sideEyes = false, sideAt = -100.0, sideDir = 1.0, nextSide = 0.0, stillAt = 0.0, stillGaze = CGPoint.zero
+  static let sideFor = 2.0
+  func sideEye(_ t: Double) { sideDir = stillGaze.x > 0.05 ? -1 : 1; sideAt = t; nextSide = t + Double.random(in: 90...240) }
+
   /* the Playground can make them feel things on purpose, for a few seconds */
   var demoHotUntil = 0.0, demoSleepUntil = 0.0, demoHungryUntil = 0.0
   /* dancing fades in and out; the beat keeps counting while it fades so they don't freeze mid-move */
@@ -1159,7 +1151,13 @@ final class Brain {
     let petting = t < petUntil && !asleep && heart == 0
     let giggle = t < giggleUntil && t - pokeAt > 0.12 && !sad && heart == 0
     let grump = t < grumpUntil && !sad && !asleep && heart == 0 && !suspect
-    if t > nextBlink { blinkUntil = t + (night > 0 ? 0.3 : 0.13)
+    if hypot(s.gaze.x - stillGaze.x, s.gaze.y - stillGaze.y) > 0.06 { stillGaze = s.gaze; stillAt = t }
+    let calm = who == .madam && attend.isNone && !asleep && !startled && !wince && !sad && !happy && !suspect && !petting && !giggle && !grump
+      && heart == 0 && dz <= 0.5 && hot <= 0.5 && hungry <= 0.3 && drowsy < 0.3 && s.beat == nil && danceAmt <= 0.002
+    if nextSide == 0 { nextSide = t + Double.random(in: 20...50) }
+    if sideEyes && calm && t > nextSide && t - stillAt > 1.5 { sideEye(t) }
+    let su = t - sideAt, side = calm && su >= 0 && su < Brain.sideFor
+    if t > nextBlink && !side { blinkUntil = t + (night > 0 ? 0.3 : 0.13)
       /* she flutters: now and then a second blink right after the first */
       if who == .madam && Double.random(in: 0...1) < 0.35 { flutterAt = blinkUntil + 0.12 }
       nextBlink = t + 1.8 + Double.random(in: 0...4.2) }
@@ -1173,26 +1171,30 @@ final class Brain {
     let card: Bool = { if case .card = attend { return true }; return false }()
     let wide = startled || hot > 0.5 || insisting
     /* she darts and keeps glancing about; he moves his eyes only for something worth it, slowly */
-    var (K, C, lazy, microEvery, microSize) = who == .madam ? (150.0, 9.0, 0.03, 0.9, 0.05) : (55.0, 7.2, 0.14, 2.6, 0.03)
-    if suspect || grump { K = 90; C = 13; lazy = 0; microSize = 0 }                          /* even he keeps his eyes on you now */
+    var (K, C, lazy, microEvery, microSize) = who == .madam ? (420.0, 31.0, 0.03, 0.9, 0.05) : (150.0, 21.0, 0.14, 2.6, 0.03)
+    if side { K = 200; C = 26 }
+    if suspect || grump { K = 260; C = 29; lazy = 0; microSize = 0 }                          /* even he keeps his eyes on you now */
     if t > nextMicro { micro = CGPoint(x: CGFloat.random(in: -1...1)*CGFloat(microSize), y: CGFloat.random(in: -1...1)*CGFloat(microSize)*0.7)
       nextMicro = t + microEvery*Double.random(in: 0.6...1.4) }
     let near = 1 - min(1, Double(hypot(s.gaze.x, s.gaze.y)))
+    /* pupils and size travel on springs too: a startle snaps, the rest eases */
+    let pupT = Double(wide ? 0.24 : side ? 0.36 : far ? 0.3 : (hungry > 0.3 || sad ? 0.32 : CGFloat(0.37 + 0.17*near) + (who == .madam ? 0.02 : 0)))
+    pupS.go(pupT, wide ? 420 : 90, wide ? 24 : 16, dt); sizeS.go(wide ? 1.07 : 1, wide ? 480 : 160, 20, dt)
     for i in 0..<2 {
       var e = EyeLook()
-      e.pupil = wide ? 0.24 : far ? 0.3 : (hungry > 0.3 || sad ? 0.32 : CGFloat(0.37 + 0.17*near) + (who == .madam ? 0.02 : 0))
-      e.scale = wide ? 1.05 : 1
+      e.pupil = CGFloat(pupS.x); e.scale = CGFloat(sizeS.x)
       let L = 0.68
       var tx = Double(s.gaze.x)*L, ty = Double(s.gaze.y)*L
       if dz > 0.5 { let a = t*8*(i == 0 ? 1 : -1) + Double(i)*2; tx = cos(a)*L; ty = sin(a)*L }
       else if suspect || grump { let g = max(0.001, Double(hypot(s.gaze.x, s.gaze.y))); tx = Double(s.gaze.x)/g*L*0.92; ty = Double(s.gaze.y)/g*L*0.55 }   /* hard on you, whatever else is on */
+      else if side { tx = sideDir*L*0.98; ty = L*0.08 }
       else if far { tx = -L*0.55; ty = -L*0.75 }                                   /* looking out of a window far away */
       else if card { if let d = s.islandDir { tx = Double(d.x)*L; ty = Double(d.y)*L } else { tx = 0; ty = L*0.92 } }   /* reading what they said */
       else if hintAge >= 0 && !insisting { if (hintAge.truncatingRemainder(dividingBy: 2.6)) < 1.2 { if let d = s.islandDir { tx = Double(d.x)*L; ty = Double(d.y)*L } else { tx = 0; ty = L*0.95 } } }   /* psst: glancing down at it */
       else if sad { tx = -tx*0.6; ty = L*0.55 }
       else if hungry > 0.3 && t.truncatingRemainder(dividingBy: 5) < 1.6 { tx = L*0.95; ty = L*0.15 }   /* a worried look across at the battery in the bar */
       else if drowsy > 0.6 || night > 0 && s.idle > 20 { tx *= 0.35; ty = L*0.6 }
-      let free = attend.isNone && dz <= 0.5 && !sad && !suspect && !grump && !(hungry > 0.3 && t.truncatingRemainder(dividingBy: 5) < 1.6)
+      let free = attend.isNone && !side && dz <= 0.5 && !sad && !suspect && !grump && !(hungry > 0.3 && t.truncatingRemainder(dividingBy: 5) < 1.6)
       if free { if hypot(CGFloat(tx) - tgt[i].x, CGFloat(ty) - tgt[i].y) > CGFloat(lazy) {
           /* a long look across: people blink on the way */
           if i == 0 && hypot(CGFloat(tx) - tgt[i].x, CGFloat(ty) - tgt[i].y) > 0.6 && t > blinkUntil + 0.6 { blinkUntil = t + 0.12 }
@@ -1208,11 +1210,12 @@ final class Brain {
       /* lids: he keeps his a little lowered, as a gentleman does; tired at night; sorry when crying or hungry */
       let sorry = sad ? 1 : (hungry > 0.3 ? hungry : 0)
       var upT = max(drowsy*0.78, night*0.4, sorry*0.3, dz*(i == 0 ? 0.16 : 0.05))
-      if wide { upT = 0 }
+      if wide { upT = who == .gentleman ? -0.45 : -0.25 }                         /* startled, even he opens them wide */
       if suspect { upT = who == .madam ? 0.3 : 0.2 }                             /* narrowed, lids flat, a touch tilted in */
       if grump { upT = who == .gentleman ? (grumpHard ? 0.1 : 0.04) : (grumpHard ? 0.3 : 0.2) }   /* his lids are heavy already */  /* poked once too often: a squint, then a frown */
+      if side { upT = su > 0.3 ? ((i == 0) == (sideDir > 0) ? 0.33 : 0.17) : 0 }    /* the lid of the eye behind drops lower */
       let angT = grump ? (i == 0 ? 1 : -1)*(grumpHard ? 0.2 : 0.08) : suspect ? (i == 0 ? 1 : -1)*0.05 : (i == 0 ? -1 : 1)*sorry*0.42
-      let k = min(1, dt*(suspect ? 6 : grump ? 18 : 14)); up[i] += (upT - up[i])*k; ang[i] += (angT - ang[i])*k
+      let k = min(1, dt*(suspect || side ? 6 : grump ? 18 : asleep ? 3 : 14)); up[i] += (upT - up[i])*k; ang[i] += (angT - ang[i])*k
       e.up = CGFloat(up[i]); e.ang = CGFloat(ang[i])
       if grump { e.low = CGFloat(min(1, (t - pokeAt)/0.15))*(grumpHard ? 0.42 : 0.3)*(who == .gentleman ? 0.6 : 1) }
       e.spiral = CGFloat(dz); e.spin = CGFloat(t*7*(i == 0 ? 1 : -1))
@@ -1232,6 +1235,7 @@ final class Brain {
     if !crying && (heart > 0 || happy || giggle || petting || t < sparkleUntil) { f.sparkle = CGFloat(t.truncatingRemainder(dividingBy: 1000)) }
     if hot > 0.5 { f.sweat = CGFloat((t*0.5).truncatingRemainder(dividingBy: 1)) }
     if hungry > 0.3 && !asleep { f.battery = CGFloat((t*0.7).truncatingRemainder(dividingBy: 1)) }
+    if asleep { f.hop = CGFloat(sin(t*1.7))*0.3 }                               /* breathing */
     if asleep { f.zzz = CGFloat(t.truncatingRemainder(dividingBy: 1000)) }
     /* ignored for a minute: they hop up and down to get your attention */
     let lu = t - loveAt; if lu >= 0 && lu < 0.35 { f.hop = -CGFloat(sin(lu/0.35 * .pi))*2.5 }      /* a little jump as the hearts pop */
@@ -1243,11 +1247,24 @@ final class Brain {
     if danceAmt > 0.002 {
       applyDance(&f, beat: danceBeat, sure: danceSure, period: dancePeriod, who: who, amt: danceAmt)
       p[0] = CGPoint(x: f.l.px, y: f.l.py); p[1] = CGPoint(x: f.r.px, y: f.r.py); v = [.zero, .zero] }   /* the gaze eases back to you from where the dance left it */
+    settle(&f, dt: dt)
     return f
   }
+  /* eyes never jump shut: whatever was asked for (closed) is reached on a spring. A blink drops fast and rises softer;
+     sleep sinks; a smile closes from below; and a line can turn into a crescent without opening first */
+  var pupS = Spring(0.42), sizeS = Spring(1), shutS = [Spring(0), Spring(0)], smile = [0.0, 0.0]
+  func settle(_ f: inout FaceLook, dt: Double) {
+    for i in 0..<2 { var e = i == 0 ? f.l : f.r
+      let want = e.closed, joy = want == .joy ? 1.0 : 0
+      if want != nil { if shutS[i].x < 0.08 { smile[i] = joy } else { smile[i] += (joy - smile[i])*min(1, dt*16) } }
+      let (k, c): (Double, Double) = want == nil ? (330, 33) : want == .joy ? (300, 31) : want == .sleep ? (60, 15) : (3000, 104)
+      shutS[i].go(want == nil ? 0 : 1, k, c, dt)
+      e.closed = nil; e.shut = CGFloat(max(0, min(1, shutS[i].x))); e.smile = CGFloat(smile[i])
+      if i == 0 { f.l = e } else { f.r = e } } }
   func busy(_ t: Double) -> Bool {
+    if shutS.contains(where: { abs($0.v) > 0.02 || ($0.x > 0.01 && $0.x < 0.99) }) || abs(pupS.v) > 0.02 || abs(sizeS.v) > 0.02 { return true }
     if danceAmt > 0.002 || dizzy > 0.02 || hot > 0.02 || hungry > 0.02 || crying || insisting || asleep || t < max(demoHotUntil, demoSleepUntil, demoHungryUntil) + 1 { return true }
-    if t < max(happyUntil, winceUntil, startleUntil, cryUntil, suspectUntil, loveAt + Brain.loveFor, giggleUntil, grumpUntil, petUntil, demoPetUntil) + 0.3 || t < blinkUntil + 0.15 || flutterAt > 0 { return true }
+    if t < max(happyUntil, winceUntil, startleUntil, cryUntil, suspectUntil, sideAt + Brain.sideFor + 0.5, loveAt + Brain.loveFor, giggleUntil, grumpUntil, petUntil, demoPetUntil) + 0.3 || t < blinkUntil + 0.15 || flutterAt > 0 { return true }
     return hypot(v[0].x, v[0].y) > 0.05 || hypot(v[1].x, v[1].y) > 0.05 }
 }
 
@@ -1311,7 +1328,7 @@ func caughtLook(_ u: Double, gaze: CGPoint, who: Who?) -> FaceLook {
     e.low = ((left ? 0.25 : 0.2) - 0.06*over)*k
     e.pupil = 0.42 - 0.1*k + 0.08*wide
     f[keyPath: kp] = e }
-  if u > 6.0 && u < 6.4 { f.l.closed = .blink; f.r.closed = .blink }
+  let b = ease01(6.0, 6.14, CGFloat(u))*(1 - ease01(6.34, 6.62, CGFloat(u))); f.l.shut = b; f.r.shut = b
   return f
 }
 let CAUGHT_FOR = 10.5
@@ -1806,14 +1823,15 @@ if let i = args.firstIndex(of: "--dancefilm"), i + 1 < args.count {
   print("wrote", args[i + 1], ex.status == .completed ? "" : "\(String(describing: ex.error))"); exit(0)
 }
 if let i = args.firstIndex(of: "--pokefilm"), i + 1 < args.count {
-  /* a vertical film for Reels, "Don't poke them": a close look at them in the menu bar; the pointer pokes them twice (they squash
-     and spring back), the third time they cry: their line comes out of the notch, then tears fall down the screen; on the end card
-     they forgive you with hearts. The sound is made here too. Usage: Roomie --pokefilm out.mp4 [madam|gentleman] */
+  /* a vertical film for Reels, "Poke them.": a close look at them in the menu bar; the pointer pokes them five times and they climb
+     the app's own ladder (0.10): giggle, giggle, a squint, a frown with a head shake, tears; the bezel eggs you on ("Again.",
+     "Once more."); their line comes out of the notch, then tears fall down the screen; on the end card they forgive you with hearts.
+     The sound is made here too. Usage: Roomie --pokefilm out.mp4 [madam|gentleman] */
   let who: Who = args.count > i + 2 && args[i + 2] == "gentleman" ? .gentleman : .madam
   let PW = 1080, PH = 1920, FPS = 30.0, S: CGFloat = 2.5, SW = CGFloat(PW)/S, FH = CGFloat(PH)/S
   let Y0: CGFloat = (FH*0.2).rounded(), SH = FH - Y0
   let notch = CGSize(width: 208, height: 37.5), NX = SW/2, HOME = CGPoint(x: NX + 104 + 34, y: notch.height/2)
-  let pokeAt = [1.05, 2.05, 2.8], tSay = 3.4, tFold = 6.9, tEnd = 10.6, tLove = tEnd + 1.4, DUR = 13.8
+  let pokeAt = [1.0, 1.85, 3.0, 4.5, 6.1], tSay = 6.7, tFold = tSay + 3.5, tEnd = tFold + 3.0, tLove = tEnd + 1.4, DUR = tEnd + 3.2
   let line = who == .madam ? "Fine. I'm crying now. Happy?" : "I say. That was uncalled for."
   func e3(_ u: Double) -> CGFloat { let k = max(0, min(1, u)); return CGFloat(k < 0.5 ? 4*k*k*k : 1 - pow(-2*k + 2, 3)/2) }
   func popIn(_ u: Double) -> CGFloat { u <= 0 ? 0 : u >= 0.6 ? 1 : CGFloat(1 - exp(-9*u)*cos(12*u)) }
@@ -1834,8 +1852,12 @@ if let i = args.firstIndex(of: "--pokefilm"), i + 1 < args.count {
     if t < tFold + 0.75 { return camMix(camWide, camCry, e3((t - tFold)/0.75)) }
     return camCry }
   /* the pointer: comes in, pokes, backs off a little, pokes again, quicker the third time; after the tears it slinks away */
-  let path: [(Double, CGPoint)] = [(0, pt(50, 104)), (0.3, pt(50, 104)), (0.95, pt(-5, 3)), (1.15, pt(-5, 3)), (1.55, pt(16, 32)), (1.95, pt(7, 2)), (2.15, pt(7, 2)),
-                                   (2.45, pt(12, 24)), (2.72, pt(-1, 1)), (2.95, pt(-1, 1)), (3.4, pt(36, 70)), (tFold + 0.4, pt(30, 74)), (tFold + 1.9, pt(90, 170))]
+  let hits = [pt(-5, 3), pt(7, 2), pt(-1, 1), pt(9, 3), pt(0, 1)], backs = [pt(16, 32), pt(12, 24), pt(24, 42), pt(18, 30)]
+  var path: [(Double, CGPoint)] = [(0, pt(50, 104)), (0.3, pt(50, 104))]
+  for (k, tp) in pokeAt.enumerated() {
+    path += [(tp - 0.06, hits[k]), (tp + 0.14, hits[k])]
+    if k < backs.count { let next = pokeAt[k + 1]; path += [(tp + 0.45, backs[k]), (max(tp + 0.46, next - 0.36), backs[k])] } }
+  path += [(tSay, pt(36, 70)), (tFold + 0.4, pt(30, 74)), (tFold + 1.9, pt(90, 170))]
   func cursorAt(_ t: Double) -> CGPoint {
     for k in 1..<path.count where t < path[k].0 {
       let a = path[k - 1], b = path[k], e = e3((t - a.0)/(b.0 - a.0)); return CGPoint(x: a.1.x + (b.1.x - a.1.x)*e, y: a.1.y + (b.1.y - a.1.y)*e) }
@@ -1886,9 +1908,13 @@ if let i = args.firstIndex(of: "--pokefilm"), i + 1 < args.count {
       if e % 2 == 0 { tone(t, bass[bar]*(e == 4 ? 1.5 : 1), 0.22, 0.2*gain, harm: 4, decay: 10, bright: 1.2) }
       hat(t, 0.06*gain, pan: 0.3)
       k += 1 } }
-  playful(from: 0.05, to: pokeAt[2], gain: 1)
+  playful(from: 0.05, to: pokeAt[4], gain: 1)
+  /* what they say back without words: a giggle (quick chirps up), a "hmm" on the squint, a "nuh-uh" with the head shake */
+  for (k, n) in [(0, 2), (1, 3)] { for j in 0..<n { glide(pokeAt[k] + 0.14 + Double(j)*0.1, 0.07, from: 1250 + Double(j)*90, to: 1800 + Double(j)*90, 0.07, pan: j % 2 == 0 ? -0.2 : 0.2, decay: 14) } }
+  tone(pokeAt[2] + 0.18, 185, 0.55, 0.13, harm: 7, decay: 2.6, bright: 0.9)
+  tone(pokeAt[3] + 0.2, 233, 0.17, 0.14, harm: 7, decay: 6, bright: 0.9, pan: -0.2); tone(pokeAt[3] + 0.41, 174.6, 0.24, 0.14, harm: 7, decay: 5, bright: 0.9, pan: 0.2)
   for (k, tp) in pokeAt.enumerated() {
-    let up = pow(2, Double(k)*2/12), big = k == 2 ? 1.35 : 1
+    let up = pow(2, Double(k)*2/12), big = k == pokeAt.count - 1 ? 1.35 : 1
     glide(tp, 0.16, from: 900*up, to: 420*up, 0.3*big)                                     /* boop */
     var ph = 0.0
     put(tp, 0.45) { u in ph += 2*Double.pi*170*up*(1 + 0.12*sin(2*Double.pi*16*u)*exp(-u*5))/SR; return 0.22*big*sin(ph)*exp(-u*8)*min(1, u/0.005) } }   /* boing */
@@ -1959,8 +1985,10 @@ if let i = args.firstIndex(of: "--pokefilm"), i + 1 < args.count {
     g.translateBy(x: 0, y: CGFloat(PH)); g.scaleBy(x: S, y: -S)
     g.setFillColor(rgb(0.02, 0.02, 0.025)); g.fill(CGRect(x: 0, y: 0, width: SW, height: FH))
     /* the bezel carries the warning until the third poke */
-    if t < 3.1 { let a = CGFloat(min(1, t/0.3, (3.1 - t)/0.35))
-      drawText(g, attributed("Don't poke them.", 30, .heavy, NSColor(white: 1, alpha: 0.92*a), center: true), in: CGRect(x: 0, y: Y0 - 50, width: SW, height: 44)) }   /* low in the bezel: Instagram's header covers the top 250 px */
+    /* the bezel eggs you on, a new word with each step of the ladder, gone once they cry */
+    let egg: [(String, Double, Double)] = [("Poke them.", 0, pokeAt[2]), ("Again.", pokeAt[2], pokeAt[3]), ("Once more.", pokeAt[3], pokeAt[4] + 0.35)]
+    if let (word, a0, a1) = egg.first(where: { t >= $0.1 && t < $0.2 }) { let a = CGFloat(min(1, (t - a0)/(a0 == 0 ? 0.3 : 0.12), (a1 - t)/0.12))
+      drawText(g, attributed(word, 30, .heavy, NSColor(white: 1, alpha: 0.92*a), center: true), in: CGRect(x: 0, y: Y0 - 50, width: SW, height: 44)) }   /* low in the bezel: Instagram's header covers the top 250 px */
     g.saveGState(); g.translateBy(x: 0, y: Y0); g.clip(to: CGRect(x: 0, y: 0, width: SW, height: SH))
     let cm = cam(t)
     g.translateBy(x: cm.c.x, y: cm.c.y); g.scaleBy(x: cm.z, y: cm.z); g.translateBy(x: -cm.p.x, y: -cm.p.y)
@@ -2263,6 +2291,275 @@ if let i = args.firstIndex(of: "--petfilm"), i + 1 < args.count {
   try? FileManager.default.removeItem(at: base)
   print("wrote", args[i + 1], "hearts at", String(format: "%.2f", heartsAt), ex.status == .completed ? "" : "\(String(describing: ex.error))"); exit(0)
 }
+if let i = args.firstIndex(of: "--nyfilm"), i + 1 < args.count {
+  /* a vertical film for Reels, "Stay up till midnight.": they wait for the New Year next to the clock, nod off, start awake, nod off
+     again, and sleep through the fireworks; at 12:07 a late bang wakes them and they deny it. A music box plays Auld Lang Syne
+     (traditional) and winds down with their lids. No Brain here: a small spring per feature follows a list of poses.
+     Usage: Roomie --nyfilm out.mp4 [madam|gentleman] */
+  let who: Who = args.count > i + 2 && args[i + 2] == "gentleman" ? .gentleman : .madam, gent = who == .gentleman
+  let PW = 1080, PH = 1920, FPS = 30.0, S: CGFloat = 2.5, SW = CGFloat(PW)/S, FH = CGFloat(PH)/S
+  let Y0: CGFloat = (FH*0.2).rounded(), SH = FH - Y0
+  let notch = CGSize(width: 208, height: 37.5), NX = SW/2, HOME = CGPoint(x: NX + 104 + 34, y: notch.height/2)
+  let snap1 = 3.0, t59 = 5.1, tSleep = 7.0, tMid = 8.2, tQuiet = 12.4, tWake = 13.7, tSay = 14.7, tEnd = tSay + 3.4, tLove = tEnd + 0.7, DUR = tEnd + 3.3
+  let line = gent ? "I was merely resting my eyes." : "Did it start yet, darling?"
+  func e3(_ u: Double) -> CGFloat { let k = max(0, min(1, u)); return CGFloat(k < 0.5 ? 4*k*k*k : 1 - pow(-2*k + 2, 3)/2) }
+  func popIn(_ u: Double) -> CGFloat { u <= 0 ? 0 : u >= 0.6 ? 1 : CGFloat(1 - exp(-9*u)*cos(12*u)) }
+  func hash(_ a: Int, _ b: Int) -> Double { let v = sin(Double(a)*127.1 + Double(b)*311.7)*43758.5453; return v - floor(v) }
+
+  /* the poses: when, how fast (rad/s), how bouncy (damping ratio), then lids left and right (1 = shut), gaze, tilt, hop */
+  typealias Pose = (t: Double, w: Double, z: Double, v: [Double])
+  let open = gent ? -0.22 : -0.08, wide = gent ? -0.5 : -0.27
+  let poses: [Pose] = [
+    (0,    9,  0.8,  [open, open, 0.5, 0, 0, 0]),                    /* keen, on the clock */
+    (0.75, 14, 0.8,  [open, open, 0, 0.05, 0, 0]),                   /* a look at you */
+    (1.35, 14, 0.8,  [open, open, 0.5, 0, 0, 0]),
+    (1.8,  3.4, 1,   [0.62, 0.7, 0.25, 0.3, 0.1, 1.2]),              /* the first nod */
+    (2.5,  4.5, 1,   [0.95, 0.95, 0.1, 0.3, 0.17, 2.4]),
+    (snap1, 26, 0.45, [wide, wide, 0, -0.1, 0, -0.6]),               /* awake! */
+    (snap1 + 0.55, 16, 0.8, [open, open, 0.5, 0, 0, 0]),             /* still 11:58 */
+    (3.95, 3.6, 1,   [0.6, 0.9, 0.2, 0.3, -0.1, 1.4]),               /* the second nod, one eye first */
+    (4.6,  5,  1,    [0.95, 0.95, 0.1, 0.3, -0.16, 2.4]),
+    (t59,  26, 0.45, [wide, wide, 0.55, -0.1, 0, -0.6]),             /* 11:59! */
+    (t59 + 0.75, 3.8, 1, [0.4, 0.95, 0.4, 0.15, 0.08, 1]),           /* one eye still holds on */
+    (6.3,  6,  0.8,  [0.2, 0.95, 0.5, 0, 0.08, 1]),
+    (tSleep - 0.3, 5, 1, [0.95, 0.95, 0.1, 0.2, 0.16, 2.2]),         /* gone */
+    (tWake, 28, 0.4, [wide, wide, 0, -0.1, 0, -0.8]),
+    (tWake + 0.4, 18, 0.8, [wide, wide, 0.6, 0, 0, 0]),              /* the clock?! */
+    (tWake + 0.75, 18, 0.8, [open, open, -0.1, 0.05, 0, 0])]         /* composed, nothing happened */
+  var val = poses[0].v, spd = [Double](repeating: 0, count: 6)
+  func stepPose(_ t: Double, _ dt: Double) {
+    let p = poses.last { $0.t <= t } ?? poses[0]
+    for k in 0..<6 { spd[k] += (p.w*p.w*(p.v[k] - val[k]) - 2*p.z*p.w*spd[k])*dt; val[k] += spd[k]*dt } }
+  let blinks = [1.02, snap1 + 0.32, t59 + 0.42, tWake + 0.3, tWake + 0.9, tSay + 1.9]
+  func lookNow(_ t: Double) -> FaceLook {
+    let shutTop = gent ? 0.851 : 0.896                               /* the app's sleeping lid (0.9 of the eye) */
+    let blink = blinks.map { max(0, 1 - abs(t - $0 - 0.07)/0.07) }.max() ?? 0
+    var f = FaceLook(), asleep = 0.0
+    if t > tSleep && t < tWake { asleep = min(1, (t - tSleep)/0.8) }
+    func eye(_ lid: Double) -> EyeLook { var e = EyeLook(); let l = max(lid, blink*shutTop)
+      e.up = CGFloat(max(-0.6, min(0, l))); e.shut = CGFloat(max(0, min(1, l/shutTop))); e.px = CGFloat(val[2]); e.py = CGFloat(val[3])*CGFloat(1 - max(0, min(1, l)))
+      e.pupil = lid < -0.1 && !gent || lid < -0.35 ? 0.36 : 0.42; return e }
+    f.l = eye(val[0]); f.r = eye(val[1]); f.tilt = CGFloat(val[4])
+    f.hop = CGFloat(val[5]) + CGFloat(asleep*0.45*sin((t - tSleep)*2*Double.pi/2.4))      /* breathing */
+    for s in [snap1, t59, tWake] where t >= s && t < s + 0.6 { let u = t - s; f.squash = CGFloat(-0.55*exp(-u*8)*cos(u*24)) }
+    return f }
+
+  /* the camera: them and the clock; back for the fireworks; close for the waking; out to the notch for their line */
+  typealias Cam = (z: CGFloat, p: CGPoint, c: CGPoint)
+  let sayL = islandLayout(.say, text: line), sayW = max(sayL.size.width, notch.width + 2*EAR) + 12
+  let camClose: Cam = (4.15, CGPoint(x: HOME.x + 22, y: HOME.y), CGPoint(x: SW/2, y: SH*0.37))
+  let camSky: Cam = (2.1, CGPoint(x: SW - SW/4.2, y: 0), CGPoint(x: SW/2, y: SH*0.05))
+  let camWide: Cam = (min(CGFloat(1.6), SW/(sayW + 28)), CGPoint(x: NX, y: notch.height + 2), CGPoint(x: SW/2, y: SH*0.34))
+  func mix(_ a: Cam, _ b: Cam, _ k: CGFloat) -> Cam {
+    return (a.z*pow(b.z/a.z, k), CGPoint(x: a.p.x + (b.p.x - a.p.x)*k, y: a.p.y + (b.p.y - a.p.y)*k), CGPoint(x: a.c.x + (b.c.x - a.c.x)*k, y: a.c.y + (b.c.y - a.c.y)*k)) }
+  func cam(_ t: Double) -> Cam {
+    if t < tMid { return mix(camClose, camSky, e3((t - tMid + 0.45)/1.0)) }
+    if t < tQuiet { return mix(camClose, camSky, e3((t - tMid + 0.45)/1.0)) }
+    if t < tSay - 0.35 { return mix(camSky, camClose, e3((t - tQuiet)/0.9)) }
+    return mix(camClose, camWide, e3((t - tSay + 0.35)/0.7)) }
+
+  /* the clock: rolls to the next minute; after the fireworks it runs on to 12:07 */
+  var ticks: [(Double, String)] = [(-9, "11:58"), (t59, "11:59"), (tMid, "12:00")]
+  for m in 1...7 { ticks.append((tQuiet - 0.1 + Double(m)*0.12, "12:0\(m)")) }
+
+  /* the fireworks: when each opens, where on the screen, how big, its colour (0 violet, 1 red, 2 blue, 3 white) */
+  struct Shell { var t: Double, x: CGFloat, y: CGFloat, r: CGFloat, c: Int }
+  let paint = [hex("#a99bff"), hex("#ff8a88"), hex("#6fc3ff"), rgb(1, 1, 1)]
+  let shells = [Shell(t: tMid + 0.45, x: 335, y: 112, r: 62, c: 0), Shell(t: tMid + 0.95, x: 280, y: 158, r: 48, c: 1), Shell(t: tMid + 1.3, x: 388, y: 150, r: 46, c: 2),
+                Shell(t: tMid + 1.8, x: 318, y: 96, r: 56, c: 3), Shell(t: tMid + 2.15, x: 372, y: 118, r: 58, c: 1), Shell(t: tMid + 2.45, x: 272, y: 120, r: 54, c: 2),
+                Shell(t: tMid + 2.8, x: 330, y: 160, r: 60, c: 0), Shell(t: tMid + 3.0, x: 390, y: 98, r: 48, c: 3), Shell(t: tMid + 3.15, x: 290, y: 92, r: 52, c: 1)]
+  let late = Shell(t: tWake - 0.08, x: 366, y: 96, r: 50, c: 1)
+  func drawShell(_ g: CGContext, _ s: Shell, _ n: Int, _ t: Double, floorY: CGFloat) {
+    let u = t - s.t, col = paint[s.c]; g.setLineCap(.round)
+    if u >= -0.5 && u < 0 { let k = CGFloat(1 - pow(-u/0.5, 2)), y = floorY + (s.y - floorY)*k, x = s.x + sin(CGFloat(u)*20)*1.2
+      g.setStrokeColor(rgb(1, 1, 1, 0.55)); g.setLineWidth(1.3); g.beginPath(); g.move(to: CGPoint(x: x, y: y)); g.addLine(to: CGPoint(x: s.x, y: y + 14*(1.1 - k))); g.strokePath() }
+    guard u >= 0 && u < 1.9 else { return }
+    let glow = CGFloat(exp(-u*3.2))
+    radial(g, [col.copy(alpha: 0.42*glow)!, col.copy(alpha: 0)!], [0, 1], from: CGPoint(x: s.x, y: s.y), 1, to: CGPoint(x: s.x, y: s.y), s.r*2.1)
+    func at(_ a: Double, _ far: Double, _ v: Double) -> CGPoint { let d = Double(s.r)*far*(1 - exp(-3.4*max(0, v)))
+      return CGPoint(x: s.x + CGFloat(cos(a)*d), y: s.y + CGFloat(sin(a)*d + 13*v*v)) }
+    let fade = max(0, 1 - u/1.9)
+    for k in 0..<110 { let a = hash(n, k)*2*Double.pi, h = hash(k + 7, n + 3)*2 - 1, inner = k % 4 == 0   /* sparks thrown evenly over a ball, seen from the front */
+      let far = (1 - h*h).squareRoot()*(inner ? 0.6 : 0.9 + 0.16*hash(k, n + 11))
+      let tw = u > 0.8 ? 0.55 + 0.45*sin(u*30 + Double(k)*2.3) : 1, al = CGFloat(fade*tw), c = inner && s.c != 3 ? rgb(1, 1, 1) : col
+      let p1 = at(a, far, u), p0 = at(a, far, u - 0.05 - 0.1*fade)
+      g.setStrokeColor(c.copy(alpha: 0.6*al)!); g.setLineWidth(1.1); g.beginPath(); g.move(to: p0); g.addLine(to: p1); g.strokePath()
+      g.setFillColor(c.copy(alpha: al)!); let r = CGFloat(0.7 + 0.8*fade); g.fillEllipse(in: CGRect(x: p1.x - r, y: p1.y - r, width: 2*r, height: 2*r)) }
+    for k in 0..<6 { let a = Double(k)/6*2*Double.pi + Double(n), p = at(a, 0.76, u); drawSparkle(g, at: p, r: CGFloat(5*fade*(0.6 + 0.4*sin(u*12 + Double(k))))  , color: rgb(1, 1, 1, CGFloat(fade)), turn: CGFloat(u)) } }
+
+  let base = FileManager.default.temporaryDirectory.appendingPathComponent("roomie-nyfilm-\(getpid())")
+  try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+  let vURL = base.appendingPathComponent("v.mp4"), aURL = base.appendingPathComponent("a.caf"), out = URL(fileURLWithPath: args[i + 1])
+  let writer = try! AVAssetWriter(outputURL: vURL, fileType: .mp4)
+  let input = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: PW, AVVideoHeightKey: PH,
+    AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: 12_000_000, AVVideoMaxKeyFrameIntervalKey: 30, AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel]])
+  input.expectsMediaDataInRealTime = false
+  let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+    kCVPixelBufferWidthKey as String: PW, kCVPixelBufferHeightKey as String: PH])
+  writer.add(input); guard writer.startWriting() else { print("could not start writing:", String(describing: writer.error)); exit(1) }
+  writer.startSession(atSourceTime: .zero)
+  var size = notch, vel = CGSize.zero, alpha: CGFloat = 0, droop: [Double] = []
+  let stills = ProcessInfo.processInfo.environment["ROOMIE_STILLS"]
+  for f in 0..<Int(DUR*FPS) {
+    let t = Double(f)/FPS, dt = 1/FPS
+    for k in 0..<8 { stepPose(t + dt*Double(k)/8, dt/8) }
+    let look = lookNow(t); droop.append(max(0, min(1, min(val[0], val[1])/0.9)))
+    let ph: Phase = t >= tSay ? .say : .hidden, age = t - tSay, L = islandLayout(ph, text: line)
+    let tg = ph == .hidden ? notch : CGSize(width: max(L.size.width, notch.width + 2*EAR), height: notch.height + L.size.height)
+    for _ in 0..<8 { let h = CGFloat(dt)/8
+      vel.width += (200*(tg.width - size.width) - 24*vel.width)*h; size.width += vel.width*h
+      vel.height += (270*(tg.height - size.height) - 19*vel.height)*h; size.height += vel.height*h }
+    let near = abs(size.height - tg.height) < max(4, tg.height*0.12) && abs(size.width - tg.width) < max(4, tg.width*0.12)
+    alpha = near && ph != .hidden ? min(1, alpha + CGFloat(dt)*7) : max(0, alpha - CGFloat(dt)*14)
+
+    while !input.isReadyForMoreMediaData { usleep(2000) }
+    var pbo: CVPixelBuffer?
+    if let pool = adaptor.pixelBufferPool { CVPixelBufferPoolCreatePixelBuffer(nil, pool, &pbo) }
+    guard let pb = pbo else { print("no pixel buffer at frame", f); exit(1) }
+    CVPixelBufferLockBaseAddress(pb, [])
+    let g = CGContext(data: CVPixelBufferGetBaseAddress(pb), width: PW, height: PH, bitsPerComponent: 8, bytesPerRow: CVPixelBufferGetBytesPerRow(pb),
+                      space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
+    g.translateBy(x: 0, y: CGFloat(PH)); g.scaleBy(x: S, y: -S)
+    g.setFillColor(rgb(0.02, 0.02, 0.025)); g.fill(CGRect(x: 0, y: 0, width: SW, height: FH))
+    let cm = cam(t)
+    let egg: [(String, Double, Double)] = [("Stay up till midnight.", 0, snap1 + 0.6), ("Almost there.", t59, tSleep), ("Happy New Year!", tMid, tQuiet)]
+    if let (word, a0, a1) = egg.first(where: { t >= $0.1 && t < $0.2 }) { let a = CGFloat(max(0, min(1, (t - a0)/0.15 + (a0 == 0 ? 1 : 0), (a1 - t)/0.25)))
+      drawText(g, attributed(word, 30, .heavy, NSColor(white: 1, alpha: 0.92*a), center: true), in: CGRect(x: 0, y: max(Y0 - 34, Y0 + cm.c.y - cm.p.y*cm.z - 62), width: SW, height: 44)) }   /* rides just above the bar, clear of Instagram's header */
+    g.saveGState(); g.translateBy(x: 0, y: Y0); g.clip(to: CGRect(x: 0, y: 0, width: SW, height: SH))
+    g.translateBy(x: cm.c.x, y: cm.c.y); g.scaleBy(x: cm.z, y: cm.z); g.translateBy(x: -cm.p.x, y: -cm.p.y)
+    /* the desktop, the fireworks on it, the menu bar */
+    g.saveGState(); g.clip(to: CGRect(x: -SW, y: 0, width: SW*3, height: SH*2))
+    linearL(g, [hex("#2a2f55"), hex("#151726")], [0, 1], from: .zero, to: CGPoint(x: 0, y: SH))
+    radial(g, [rgb(0.47, 0.39, 0.9, 0.35), rgb(0.47, 0.39, 0.9, 0)], [0, 1], from: CGPoint(x: SW*0.72, y: SH), 10, to: CGPoint(x: SW*0.72, y: SH), SW*0.6)
+    for (n, s) in (shells + [late]).enumerated() { drawShell(g, s, n, t, floorY: 300) }
+    g.restoreGState()
+    g.setFillColor(rgb(0.055, 0.06, 0.095, 0.55)); g.fill(CGRect(x: -SW, y: 0, width: SW*3, height: notch.height))
+    drawText(g, attributed("Finder", 14, .bold, NSColor(white: 1, alpha: 0.86)), in: CGRect(x: 22, y: 9, width: 80, height: 20))
+    /* the clock rolls: the old minute up and out, the new one in from below */
+    if let k = ticks.lastIndex(where: { $0.0 <= t }) { let u = t - ticks[k].0, fast = k > 3, e = e3(u/(fast ? 0.1 : 0.28)), r = CGRect(x: HOME.x + 27, y: 9.6, width: 50, height: 20)
+      func face(_ s: String, _ dy: CGFloat, _ a: CGFloat) { drawText(g, attributed(s, 14.5, .bold, NSColor(white: 1, alpha: 0.95*a)), in: r.offsetBy(dx: 0, dy: dy)) }
+      if k > 0 && e < 1 { face(ticks[k - 1].1, -9*e, 1 - e) }
+      face(ticks[k].1, 9*(1 - e), e) }
+    /* the roommate, teleporting into the notch for the line */
+    var tScale: CGFloat = 1, tSquash: CGFloat = 0, tPuff = -1.0
+    if ph == .say { let u = age
+      if u < 0.05 { tScale = 1 + 0.08*e3(u/0.05) } else if u < 0.14 { let k = e3((u - 0.05)/0.09); tScale = 1.08*(1 - k); tSquash = k } else { tScale = 0 }
+      if u >= 0.1 { tPuff = u - 0.1 } }
+    let eh: CGFloat = 16, fw = eh*2.22
+    if tScale > 0.01 { g.saveGState(); g.translateBy(x: HOME.x, y: HOME.y); g.scaleBy(x: max(0.01, tScale + 0.5*tSquash), y: max(0.01, tScale*(1 - 0.85*tSquash))); g.translateBy(x: -HOME.x, y: -HOME.y)
+      drawFace(g, in: CGRect(x: HOME.x - fw/2, y: HOME.y - eh/2, width: fw, height: eh), look: look, who: who, ink: rgb(1, 1, 1), dark: true); g.restoreGState() }
+    if tPuff >= 0 && tPuff < 0.35 { let kk = CGFloat(tPuff/0.35), dd = 4 + 9*CGFloat(1 - exp(-6*tPuff/0.35)), cols = [rgb(1, 1, 1), FX_SPIN, FX_HEART, rgb(1, 1, 1)]
+      for j in 0..<4 { let a = CGFloat(j)*CGFloat.pi/2 + 0.4; drawSparkle(g, at: CGPoint(x: HOME.x + cos(a)*dd*1.3, y: HOME.y + sin(a)*dd*0.55), r: 2.6*(1 - kk), color: cols[j].copy(alpha: 1 - kk)!) } }
+    /* z's, born one by one while they sleep */
+    if t > tSleep && t < tWake + 0.2 { for k in 0..<9 { let u = (t - tSleep - 0.1 - Double(k)*0.8)/2.2; guard u > 0 && u < 1, tSleep + 0.1 + Double(k)*0.8 < tWake - 0.3 else { continue }
+      let q = CGFloat(u), zs = 5 + 4.5*q, a = sin(q*CGFloat.pi)*CGFloat(t > tWake ? max(0, 1 - (t - tWake)/0.15) : 1)
+      drawText(g, attributed("z", zs, .heavy, NSColor(white: 1, alpha: a)), in: CGRect(x: HOME.x + 14 + 7*q + sin(q*7)*1.2, y: HOME.y - 8 - 15*q - zs*0.6, width: zs*1.4, height: zs*1.5)) } }
+    /* the island with their line */
+    let faceScale = popIn(age - 0.1)
+    g.saveGState(); g.translateBy(x: NX - (size.width + 12)/2, y: 0)
+    paintIsland(g, size: size, phase: ph, text: line, buttons: [], who: who, alpha: alpha, t: t, left: 0, hover: -1, notch: notch, look: look, age: age, faceScale: faceScale)
+    g.restoreGState(); g.restoreGState()
+    /* the end card */
+    if t > tEnd { let a = CGFloat(min(1, (t - tEnd)/0.5)), eu = t - tEnd
+      g.setFillColor(rgb(0.055, 0.06, 0.08, a)); g.fill(CGRect(x: 0, y: 0, width: SW, height: FH))
+      g.saveGState(); g.setAlpha(a)
+      for (n, s) in [Shell(t: tEnd + 0.55, x: 105, y: 205, r: 66, c: 0), Shell(t: tEnd + 0.95, x: 335, y: 180, r: 74, c: 2), Shell(t: tEnd + 1.5, x: 215, y: 150, r: 70, c: 1)].enumerated() { drawShell(g, s, n + 20, t, floorY: 420) }
+      var end = FaceLook(); let hb = Brain(); hb.love(tLove); let lu = t - tLove
+      if lu >= 0 && lu < Brain.loveFor { let h = CGFloat(hb.heartAmount(t)); end.l.heart = h; end.r.heart = h; end.l.up = gent ? -0.55 : -0.25; end.r.up = end.l.up } else { end.l.closed = .joy; end.r.closed = .joy }
+      let pop = popIn(eu - 0.05), ec = CGPoint(x: SW/2, y: FH*0.36)
+      g.translateBy(x: ec.x, y: ec.y); g.scaleBy(x: pop, y: pop); g.translateBy(x: -ec.x, y: -ec.y)
+      drawFace(g, in: CGRect(x: ec.x - 90, y: ec.y - 40, width: 180, height: 80), look: end, who: who, ink: rgb(1, 1, 1), dark: true); g.restoreGState()
+      drawText(g, attributed("Happy New Year\nfrom Roomie.", 34, .heavy, NSColor(white: 1, alpha: a), center: true), in: CGRect(x: 0, y: FH*0.5, width: SW, height: 90))
+      drawText(g, attributed("Lives in your menu bar. Free for Mac.\nlesheess.github.io/small-living-things", 15, .semibold, NSColor(white: 1, alpha: 0.7*a), center: true), in: CGRect(x: 0, y: FH*0.5 + 100, width: SW, height: 44)) }
+    if let dir = stills, f % (Int(ProcessInfo.processInfo.environment["ROOMIE_STILLS_EVERY"] ?? "15") ?? 15) == 0, let im = g.makeImage() { writePNG(im, "\(dir)/\(String(format: "%05.2f", t)).png") }
+    CVPixelBufferUnlockBaseAddress(pb, [])
+    if !adaptor.append(pb, withPresentationTime: CMTime(value: CMTimeValue(f), timescale: CMTimeScale(FPS))) { print("append failed at frame", f, String(describing: writer.error)); exit(1) }
+  }
+  input.markAsFinished(); let sem = DispatchSemaphore(value: 0); writer.finishWriting { sem.signal() }; sem.wait()
+  guard writer.status == .completed else { print("video:", String(describing: writer.error)); exit(1) }
+
+  /* ---- the sound ---- */
+  let SR = 44100.0, total = Int(DUR*SR); var ML = [Float](repeating: 0, count: total), MR = ML
+  var seed: UInt64 = 0x9e3779b97f4a7c15
+  func rnd() -> Double { seed = seed &* 6364136223846793005 &+ 1442695040888963407; return Double(seed >> 11)/Double(1 << 53)*2 - 1 }
+  func put(_ t0: Double, _ dur: Double, pan: Double = 0, _ f: (Double) -> Double) {
+    let i0 = Int(t0*SR), n = Int(dur*SR), gl = Float(1 - max(0, pan)), gr = Float(1 + min(0, pan))
+    for k in 0..<n { let j = i0 + k; if j < 0 || j >= total { continue }; let v = Float(f(Double(k)/SR)); ML[j] += v*gl; MR[j] += v*gr } }
+  func tone(_ t: Double, _ f0: Double, _ dur: Double, _ amp: Double, harm: Int, decay: Double, bright: Double, pan: Double = 0) {
+    put(t, dur, pan: pan) { u in var v = 0.0
+      let att = min(1, u/0.01), rel = min(1, (dur - u)/0.05)
+      for h in 1...harm { v += sin(2*Double.pi*f0*Double(h)*u)/Double(h)*exp(-u*bright*Double(h - 1)) }
+      return amp*v*exp(-u*decay)*att*rel } }
+  func glide(_ t: Double, _ dur: Double, from f0: Double, to f1: Double, _ amp: Double, pan: Double = 0, decay: Double = 10) {
+    var ph = 0.0
+    put(t, dur, pan: pan) { u in let f = f0*pow(f1/f0, min(1, u/dur)); ph += 2*Double.pi*f/SR
+      return amp*sin(ph)*exp(-u*decay)*min(1, u/0.004)*min(1, (dur - u)/0.01) } }
+  func bell(_ t: Double, _ f: Double, _ amp: Double, pan: Double = 0) {
+    put(t, 1.6, pan: pan) { u in let w = 2*Double.pi*f*u, v = sin(w) + 0.35*sin(2.76*w)*exp(-u*6) + 0.15*sin(5.4*w)*exp(-u*12)
+      return amp*v*exp(-u*2.8)*min(1, u/0.002) } }
+  /* Auld Lang Syne in F: semitones from F4 and beats */
+  func note(_ n: Int) -> Double { 349.23*pow(2, Double(n)/12) }
+  let verse1: [(Int, Double)] = [(-5, 1), (0, 1.5), (0, 0.5), (0, 1), (4, 1), (2, 1.5), (0, 0.5), (2, 1), (4, 1), (0, 1.5), (0, 0.5), (4, 1), (7, 1), (9, 3)]
+  let verse2: [(Int, Double)] = [(9, 1), (7, 1.5), (4, 0.5), (4, 1), (0, 1), (2, 1.5), (0, 0.5), (2, 1), (4, 1), (0, 1.5), (-3, 0.5), (-3, 1), (-5, 1), (0, 3)]
+  /* the music box: a beat lasts longer the lower their lids, so it winds down with them and picks up when they start awake */
+  var mt = 0.15; for (n, b) in verse1 where mt < tSleep - 0.1 {
+    let d = droop[min(droop.count - 1, Int(mt*FPS))]
+    bell(mt, note(n + 12), 0.11*(1 - 0.45*d), pan: -0.15); if b >= 1 { bell(mt + 0.012, note(n), 0.04*(1 - 0.4*d), pan: 0.25) }
+    var left = b; while left > 0 { let dd = droop[min(droop.count - 1, Int(mt*FPS))], rate = 1/(0.36*(1 + 1.5*dd*dd)); mt += 0.01; left -= 0.01*rate } }
+  /* midnight: the second half, whole band, over the fireworks */
+  let beat = 0.26, bandAt = tMid + 0.1; var bt = 0.0
+  for (n, b) in verse2 { let at = bandAt + bt*beat
+    bell(at, note(n + 12), 0.1); tone(at, note(n), b*beat + 0.12, 0.1, harm: 7, decay: 1.4, bright: 1.1, pan: -0.25); tone(at, note(n)*1.004, b*beat + 0.12, 0.08, harm: 7, decay: 1.4, bright: 1.1, pan: 0.25); bt += b }
+  let bassline = [(1, -12), (5, -17), (9, -12), (13, -7)], chords = [(1, [0, 4, 7]), (5, [-5, -1, 5]), (9, [-3, 2, 5]), (13, [0, 4, 7])]
+  for (b, n) in bassline { for h in 0..<2 where b + h*2 < 16 { tone(bandAt + Double(b + h*2)*beat, note(n - 12), 0.4, 0.17, harm: 4, decay: 5, bright: 2) } }
+  for (b, c) in chords { for h in [1, 3] where b + h < 16 { for (j, n) in c.enumerated() { tone(bandAt + Double(b + h)*beat, note(n), 0.2, 0.04, harm: 5, decay: 9, bright: 1.6, pan: Double(j - 1)*0.4) } } }
+  /* the clock's ticks, and a chime at twelve */
+  for k in 1..<ticks.count { let q = ticks[k].0; glide(q, 0.03, from: 2600, to: 1700, k > 3 ? 0.09 : 0.2, decay: 60) }
+  bell(tMid, 1046.5, 0.13, pan: 0.3)
+  /* starting awake: a small gasp up and a boing; the last time bigger */
+  for (s, a) in [(snap1, 0.8), (t59, 0.9), (tWake, 1.2)] { glide(s, 0.14, from: 420, to: 1250, 0.2*a, decay: 5)
+    var p = 0.0; put(s + 0.05, 0.4) { u in p += 2*Double.pi*230*(1 + 0.14*sin(2*Double.pi*15*u)*exp(-u*5))/SR; return 0.13*a*sin(p)*exp(-u*8)*min(1, u/0.005) } }
+  /* asleep: breath in (a low rattle), a small whistle out, on their breathing */
+  var br = tSleep + 0.15; while br < tWake - 1.0 { let loud = br > tMid && br < tQuiet - 0.3 ? 0.6 : 1.0
+    var a = 0.0, b = 0.0; let f0 = gent ? 24.0 : 34.0, low = gent ? 0.09 : 0.16
+    put(br, 0.85) { u in let x = rnd(); a += low*(x - a); b += 0.02*(x - b); return 1.0*loud*(a - b)*(0.35 + 0.65*pow(max(0, sin(2*Double.pi*f0*u)), 2))*pow(sin(Double.pi*u/0.85), 1.5) }
+    var p = 0.0; put(br + 1.05, 0.9) { u in p += 2*Double.pi*((gent ? 620 : 900) + 160*sin(Double.pi*u/0.9))/SR; return 0.045*loud*sin(p)*pow(sin(Double.pi*u/0.9), 2) }
+    br += 2.4 }
+  /* the fireworks: a whistle up, a thud, a crackle */
+  func boom(_ s: Shell, _ amp: Double) { let pan = max(-0.6, min(0.6, Double(s.x - 330)/90))
+    glide(s.t - 0.5, 0.48, from: 700, to: 2100, 0.022*amp, pan: pan, decay: 0.5)
+    var a = 0.0, p = 0.0; put(s.t, 0.9, pan: pan*0.6) { u in let x = rnd(); a += 0.05*(x - a); p += 2*Double.pi*(48 + 60*exp(-u*18))/SR
+      return amp*(0.75*a*exp(-u*6) + 0.26*sin(p)*exp(-u*7))*min(1, u/0.003) }
+    for k in 0..<16 { let at = s.t + 0.45 + abs(rnd())*0.8, w = abs(rnd()); put(at, 0.012, pan: rnd()*0.7) { u in 0.07*amp*w*rnd()*exp(-u*300) }; _ = k } }
+  for s in shells { boom(s, 0.8) }; boom(late, 1.35)
+  /* the teleport, and their voice under the line: he clears his throat, she asks (up at the end) */
+  glide(tSay, 0.12, from: 500, to: 1100, 0.12)
+  if gent { for (k, f) in [174.6, 155.6].enumerated() { tone(tSay + 0.3 + Double(k)*0.22, f, 0.2, 0.13, harm: 7, decay: 5, bright: 0.9) } }
+  else { tone(tSay + 0.3, 392, 0.22, 0.1, harm: 5, decay: 4, bright: 1.3); tone(tSay + 0.54, 587.3, 0.5, 0.1, harm: 5, decay: 3, bright: 1.3) }
+  /* the end card: the last bar of the song in bells */
+  var et = tEnd + 0.15; for (n, b) in verse2.suffix(5) { bell(et, note(n + 12), 0.11, pan: -0.15); bell(et + 0.01, note(n), 0.05, pan: 0.2); et += b*0.36 }
+  for (k, n) in [4, 7, 12].enumerated() { bell(et - 3*0.36 + 0.06*Double(k + 1), note(n + 12), 0.06, pan: Double(k - 1)*0.4) }
+  for (k, q) in [0.55, 0.95, 1.5].enumerated() { boom(Shell(t: tEnd + q, x: [250, 410, 330][k], y: 0, r: 0, c: 0), 0.3) }
+  let fadeAt = DUR - 1.0
+  for j in 0..<total { let t = Double(j)/SR, g = Float(t > fadeAt ? max(0, 1 - (t - fadeAt)/0.9) : 1)
+    ML[j] = tanhf(ML[j]*1.2)*0.9*g; MR[j] = tanhf(MR[j]*1.2)*0.9*g }
+  let fmt = AVAudioFormat(standardFormatWithSampleRate: SR, channels: 2)!, buf = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: AVAudioFrameCount(total))!
+  buf.frameLength = AVAudioFrameCount(total)
+  for j in 0..<total { buf.floatChannelData![0][j] = ML[j]; buf.floatChannelData![1][j] = MR[j] }
+  do { let af = try AVAudioFile(forWriting: aURL, settings: fmt.settings); try af.write(from: buf) } catch { print("audio:", error); exit(1) }
+  let comp = AVMutableComposition(), va = AVURLAsset(url: vURL), aa = AVURLAsset(url: aURL)
+  let range = CMTimeRange(start: .zero, duration: CMTime(seconds: DUR, preferredTimescale: 600))
+  guard let vt = va.tracks(withMediaType: .video).first, let at = aa.tracks(withMediaType: .audio).first,
+        let cv = comp.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid),
+        let ca = comp.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) else { print("no tracks"); exit(1) }
+  try! cv.insertTimeRange(range, of: vt, at: .zero); try! ca.insertTimeRange(range, of: at, at: .zero)
+  try? FileManager.default.removeItem(at: out)
+  let ex = AVAssetExportSession(asset: comp, presetName: AVAssetExportPresetHighestQuality)!
+  ex.outputURL = out; ex.outputFileType = .mp4
+  let s2x = DispatchSemaphore(value: 0); ex.exportAsynchronously { s2x.signal() }; s2x.wait()
+  try? FileManager.default.removeItem(at: base)
+  print("wrote", args[i + 1], ex.status == .completed ? "" : "\(String(describing: ex.error))"); exit(ex.status == .completed ? 0 : 1)
+}
 if let i = args.firstIndex(of: "--video"), i + 1 < args.count {
   /* the film for the launch, drawn by the app itself frame by frame: a close-up of a MacBook's menu bar, the walk nudge
      teleporting out of the bar into the notch, "Going" clicked, two minutes later the roommate catches you, and an end card.
@@ -2443,17 +2740,36 @@ if let i = args.firstIndex(of: "--pokes"), i + 1 < args.count {
   }
   writePNG(img, args[i + 1]); exit(0)
 }
+if let i = args.firstIndex(of: "--moves"), i + 1 < args.count {
+  /* 0.11: how the eyes get from one state to the next, from the real Brain; each row its own frame step */
+  let who: Who = args.count > i + 2 && args[i + 2] == "gentleman" ? .gentleman : .madam
+  let rows: [(String, Double, Double)] = [("blink", 0, 0.025), ("glad, and back", 0, 0.045), ("falls asleep", 0, 0.14), ("wakes", 6, 0.06), ("startled", 0, 0.035), ("dizzy", 0, 0.2), ("caught", 0, 0.2)] + (who == .madam ? [("side-eye", 0, 0.18)] : [])
+  let n = 15, fw: CGFloat = 120, fh: CGFloat = 70
+  let img = bitmap(CGSize(width: fw*CGFloat(n), height: fh*CGFloat(rows.count))) { g in
+    g.setFillColor(rgb(0.12, 0.12, 0.14)); g.fill(CGRect(x: 0, y: 0, width: fw*CGFloat(n), height: fh*CGFloat(rows.count)))
+    for (r, row) in rows.enumerated() { let b = Brain(), T0 = 100.0; b.nextBlink = 1e9; var t = T0 - 2, k = 0
+      while k < n { var s = Senses(); s.gaze = CGPoint(x: 0.3, y: 0.3); let u = t - T0
+        if u >= 0 { switch r { case 0: if u < 0.13 { b.blinkUntil = T0 + 0.13 }; case 1: b.happyUntil = T0 + 0.33; case 2: s.idle = 500; case 3: s.idle = u < 6 ? 500 : 0
+          case 4: b.startleUntil = T0 + 0.25; case 5: if u < 1 { s.shake = 0.03 }; case 6: b.suspectUntil = T0 + 9; default: if b.sideAt < 0 { b.sideEye(T0) } } }
+        let f = b.step(now: t, dt: 1.0/60, s: s, who: who, attend: .none)
+        if u >= row.1 + Double(k)*row.2 { drawFace(g, in: CGRect(x: fw*CGFloat(k) + 12, y: fh*CGFloat(r) + 14, width: fw - 24, height: (fw - 24)/2.22), look: f, who: who, ink: rgb(1, 1, 1), dark: true); k += 1 }
+        t += 1.0/60 }
+      drawText(g, attributed(row.0, 10, .semibold, NSColor(white: 1, alpha: 0.5)), in: CGRect(x: 4, y: fh*CGFloat(r) + 2, width: 110, height: 14)) } }
+  writePNG(img, args[i + 1]); exit(0)
+}
 if let i = args.firstIndex(of: "--tele"), i + 1 < args.count {
-  /* the teleport in the menu bar, frame by frame: leaving (swell, squeeze, puff) and coming back (pop, puff) */
+  /* the teleport in the menu bar, frame by frame: leaving (swell, squeeze, puff) and coming back (pop, puff);
+     both of them, on a dark bar and on a light one */
   let frames: [(CGFloat, CGFloat, Double)] = [(1, 0, -1), (1.1, 0, -1), (0.7, 0.55, -1), (0.15, 0.95, 0.05), (0, 0, 0.2), (0, 0, 0.4), (0.6, 0, 0.08), (1.12, 0, 0.2), (1, 0, 0.45)]
-  let fw: CGFloat = EyesView.eyeH*2.22 + 10, sc: CGFloat = 4
-  let img = bitmap(CGSize(width: fw*sc*CGFloat(frames.count), height: 22*sc)) { g in
-    g.setFillColor(rgb(0.15, 0.15, 0.17)); g.fill(CGRect(x: 0, y: 0, width: fw*sc*CGFloat(frames.count), height: 22*sc))
-    for (k, f) in frames.enumerated() {
-      let im = glyphImage(FaceLook(), who: .madam, scale: f.0, squash: f.1, puff: f.2)
-      NSGraphicsContext.saveGraphicsState(); NSGraphicsContext.current = NSGraphicsContext(cgContext: g, flipped: true)
-      im.draw(in: NSRect(x: fw*sc*CGFloat(k), y: 0, width: fw*sc, height: 22*sc), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
-      NSGraphicsContext.restoreGraphicsState() } }
+  let fw: CGFloat = EyesView.eyeH*2.22 + 10, sc: CGFloat = 4, rows: [(Who, Bool)] = [(.madam, true), (.madam, false), (.gentleman, true), (.gentleman, false)]
+  let img = bitmap(CGSize(width: fw*sc*CGFloat(frames.count), height: 22*sc*CGFloat(rows.count))) { g in
+    for (j, row) in rows.enumerated() { let y = 22*sc*CGFloat(j)
+      g.setFillColor(row.1 ? rgb(0.15, 0.15, 0.17) : rgb(0.9, 0.9, 0.93)); g.fill(CGRect(x: 0, y: y, width: fw*sc*CGFloat(frames.count), height: 22*sc))
+      for (k, f) in frames.enumerated() {
+        let im = glyphImage(FaceLook(), who: row.0, scale: f.0, squash: f.1, puff: f.2, baked: row.1)
+        NSGraphicsContext.saveGraphicsState(); NSGraphicsContext.current = NSGraphicsContext(cgContext: g, flipped: true)
+        im.draw(in: NSRect(x: fw*sc*CGFloat(k), y: y, width: fw*sc, height: 22*sc), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        NSGraphicsContext.restoreGraphicsState() } } }
   writePNG(img, args[i + 1]); exit(0)
 }
 if let i = args.firstIndex(of: "--say"), i + 1 < args.count {
@@ -2674,6 +2990,17 @@ if args.contains("--beattest") {
     print(String(format: "played %3.0f bpm: heard %5.1f bpm, sure %.2f, phase error %+.2f beat", bpm, 60/tr.period, tr.conf, ph > 0.5 ? ph - 1 : ph)) }
   exit(0)
 }
+if args.contains("--sidetest") {
+  /* how often the side-eye comes in an hour, and that it stays away when it should */
+  for (name, who, moving, beat) in [("Madam, pointer at rest", Who.madam, false, false), ("Madam, pointer moving", .madam, true, false), ("Madam, music on", .madam, false, true), ("Gentleman, at rest", .gentleman, false, false)] {
+    let b = Brain(); b.sideEyes = true; var n = 0, seen = b.sideAt, t = 100.0, mn = 1.0, gap = 1e9
+    while t < 3700 { var s = Senses(); s.gaze = CGPoint(x: moving ? sin(t*2)*0.7 : 0.4, y: 0.3); s.idle = 5; if beat { s.beat = t*2; s.beatLen = 0.5 }
+      let f = b.step(now: t, dt: 1.0/60, s: s, who: who, attend: .none); t += 1.0/60
+      if b.sideAt != seen { if n > 0 { gap = min(gap, b.sideAt - seen) }; seen = b.sideAt; n += 1 }
+      if t - b.sideAt < Brain.sideFor { mn = min(mn, Double(f.l.px)) } }
+    print("\(name): \(n) in an hour\(n > 0 ? String(format: ", at least %.0f s apart, eyes to x %.2f", gap, mn) : "")") }
+  exit(0)
+}
 if args.contains("--selftest") {
   /* a made-up working day through the rules, one second at a time; every nudge is accepted at once */
   let c = Coach(fast: false); var t = 0.0
@@ -2827,7 +3154,8 @@ final class Playground {
       ("Walk", { app.demoNudge(walky: true) }),
       ("Chime", { app.chime?.stop(); app.chime?.play() }),
       ("Caught", { app.caught(now()) }),
-      ("Dance", { app.demoDance() })]
+      ("Dance", { app.demoDance() }),
+      ("Side-eye (Madam)", { app.brain.sideEye(now()) })]
     /* buttons in rows that wrap, so none is cut off at the window's edge */
     func row(_ items: [NSControl], y: CGFloat) { var x: CGFloat = 12, yy = y
       for v in items { v.sizeToFit(); if x + v.frame.width > W - 12 { x = 12; yy -= 38 }
@@ -2845,8 +3173,8 @@ final class Playground {
   func stop() { steps.forEach { $0.cancel() }; steps = [] }
   func playAll(_ app: App, _ acts: [(String, () -> Void)]) {
     stop()
-    /* one per button: Hearts, Poke, Cry, Pet, Dizzy, Sweat, Low battery, Sleep, Break, Walk, Chime, Caught, Dance */
-    let gaps: [Double] = [3, 1.6, 6.5, 6.5, 5, 5.5, 5.5, 8, 9, 12, 3, 15, 8]
+    /* one per button: Hearts, Poke, Cry, Pet, Dizzy, Sweat, Low battery, Sleep, Break, Walk, Chime, Caught, Dance, Side-eye */
+    let gaps: [Double] = [3, 1.6, 6.5, 6.5, 5, 5.5, 5.5, 8, 9, 12, 3, 15, 8, 3]
     var at = 0.0
     for (i, a) in acts.enumerated() {
       let w = DispatchWorkItem { a.1(); app.wake() }; steps.append(w)
@@ -2926,6 +3254,7 @@ final class App: NSObject, NSApplicationDelegate {
     if let w = who { say(.music, now: now, text: Lines.music(w, artist: nil)) } }
 
   func applicationDidFinishLaunching(_ n: Notification) {
+    brain.sideEyes = true
     if CommandLine.arguments.contains("--playground") { DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.playground.show() } }
     /* for trying effects by hand: `pkill -USR1 Roomie` shows the hearts, `-USR2` makes them cry, `-INFO` shows a nudge */
     for (sig, act) in [(SIGUSR1, { [weak self] in guard let s = self else { return }; s.brain.love(CACurrentMediaTime()); s.movedAt = CACurrentMediaTime() }),

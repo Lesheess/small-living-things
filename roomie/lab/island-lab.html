@@ -7,8 +7,8 @@
 <style>
   :root { color-scheme: dark; }
   html, body { margin: 0; background: #0e0f14; color: #d9dadf; font: 500 15px/1.5 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; }
-  .wrap { padding: 24px 16px 40px; display: grid; gap: 18px; justify-items: center; }
-  canvas#screen { display: block; border-radius: 14px; box-shadow: 0 30px 60px -30px #000; max-width: 100%; }
+  .wrap { grid-template-columns: minmax(0, 1fr); padding: 24px 16px 40px; display: grid; gap: 18px; justify-items: center; }
+  canvas#screen, canvas#zoom { display: block; border-radius: 14px; box-shadow: 0 30px 60px -30px #000; max-width: 100%; }
   .ctl { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
   button { font: inherit; color: #e8e9ee; background: #2c2f37; border: 0; border-radius: 999px; padding: 8px 14px; cursor: pointer; }
   button[aria-pressed=true] { background: #e8e9ee; color: #111; }
@@ -21,29 +21,39 @@
 <canvas data-roomie></canvas><canvas id="rain"></canvas>
 <div class="wrap">
   <canvas id="screen"></canvas>
+  <canvas id="zoom" aria-label="The menu bar, four times bigger"></canvas>
   <div class="ctl">
-    <button data-mode="tele" aria-pressed="true">Teleport</button>
-    <button data-mode="now" aria-pressed="false">Like now</button>
+    <button data-mode="shut" aria-pressed="true">Eyes shut</button>
+    <button data-mode="sign" aria-pressed="false">Sign</button>
+    <button data-mode="tele" aria-pressed="false">Empty, like now</button>
     <span style="width:14px"></span>
     <button data-who="madam">Madam</button>
     <button data-who="gentleman">Gentleman</button>
     <span style="width:14px"></span>
     <button id="go">▶ Again</button>
   </div>
-  <p class="note">Real size: the notch is 208 × 37 points, the eyes in the bar 16 points tall. It plays by itself every few seconds; click the card to answer it. In the app, the moment the card opens also gives a light tap on the trackpad.</p>
+  <p class="note">Real size: the notch is 208 × 37 points, the eyes in the bar 16 points tall. Below it, the same menu bar a few times bigger. It plays by itself every few seconds; click the card to answer it.</p>
 </div>
 <script src="../../site/roomie.js"></script>
 <script>
-/* The island, two ways. Teleport: the eyes swell a touch, squeeze flat and vanish from the bar with a little sparkle,
-   and pop out inside the card as it springs open; when it folds they squeeze out of it first and pop back home.
-   Like now: the card springs out with the face already in it. Same springs as the app (k 230, c 23). */
+/* What stays in the menu bar while they talk in the island. Empty, like now: the eyes squeeze flat and are gone.
+   Eyes shut: no hole at all. In the bar they only close their eyes, the same thin lines as in sleep, and dim; the open
+   eyes are in the island. When the card folds, the lines open again. Nothing moves in between.
+   Sign: a tiny board on a nail, like on a shop door, with two shut lids for words. The jolt of their leaving swings it,
+   it settles and hangs still; coming back they knock it off.
+   (Tried and rejected, 2026-12-27: two breathing dots, pale circles, ghost lids with lashes.) Timings are the app's (0.05 s swell, 0.09 s out, face pops from 0.1 s, home 0.12 s after the fold). */
 const R = window.Roomie, cv = document.getElementById("screen"), g = cv.getContext("2d"), D = Math.min(2, devicePixelRatio || 1);
-const W = Math.min(1100, innerWidth - 32), H = 250, BAR = 37, NOTCH = { w: 208, h: 37 }, CARD_W = 344;
-cv.width = W*D; cv.height = H*D; cv.style.width = W + "px"; cv.style.height = H + "px";
-const NX = W/2, HOME = { x: W - 150, y: BAR/2 }, ER = 7.6;
+const wide = () => Math.max(620, Math.min(1100, innerWidth - 32));   /* narrower than that, the picture is scaled down whole */
+const W = wide(), H = 250, BAR = 37, NOTCH = { w: 208, h: 37 }, CARD_W = 344;
+cv.width = W*D; cv.height = H*D; cv.style.width = W + "px"; cv.style.height = "auto";
+const zc = document.getElementById("zoom"), z = zc.getContext("2d"), ZK = Math.min(4, Math.min(W, 880)/215), ZW = Math.min(W, 880)/ZK;   /* always wide enough to show them */
+zc.width = ZW*ZK*D; zc.height = BAR*ZK*D; zc.style.width = ZW*ZK + "px"; zc.style.height = "auto";
+addEventListener("resize", () => { if(wide() !== W) location.reload(); });
+const NX = Math.min(W/2, W - 385),   /* in a narrow window the notch moves left, so the card never covers them */
+   HOME = { x: W - 168, y: BAR/2 }, ER = 7.6;
 const LINES = { madam: ["Darling, your eyes. Look at something far away for twenty seconds. I'll count.", "Half an hour in that chair. Up you get: walk for five minutes."],
                 gentleman: ["Twenty minutes, if I may. Kindly look at something twenty feet away. I shall count.", "Might I suggest a stroll? Five minutes. I shall hold the fort."] };
-let mode = "tele", mouse = { x: W*0.6, y: 180 };
+let mode = "shut", mouse = { x: W*0.6, y: 180 };
 cv.addEventListener("pointermove", e => { const b = cv.getBoundingClientRect(); mouse = { x: (e.clientX - b.left)*W/b.width, y: (e.clientY - b.top)*H/b.height }; });
 
 const sp = v => ({ x: v, v: 0, t: v });
@@ -59,67 +69,92 @@ function wrap(text, width){ g.font = "600 15px -apple-system, BlinkMacSystemFont
 function lookAt(cx, cy, tx, ty){ const base = R.look; if(!base) return null; const dx = tx - cx, dy = ty - cy, d = Math.hypot(dx, dy) || 1, k = Math.min(1, d/260)*.68;
   const eye = e => e.closed || e.spiral > .5 ? e : Object.assign({}, e, { px: dx/d*k, py: dy/d*k, heart: 0 });
   return Object.assign({}, base, { l: eye(base.l), r: eye(base.r), tear: null, sweat: null, squash: 0 }); }
-function star(x, y, r, a, col){ if(r <= .2) return; g.save(); g.translate(x, y); g.globalAlpha = a; g.fillStyle = col; const k = r*.16; g.beginPath(); g.moveTo(0, -r);
+function star(g, x, y, r, a, col){ if(r <= .2) return; g.save(); g.translate(x, y); g.globalAlpha = a; g.fillStyle = col; const k = r*.16; g.beginPath(); g.moveTo(0, -r);
   g.quadraticCurveTo(k, -k, r, 0); g.quadraticCurveTo(k, k, 0, r); g.quadraticCurveTo(-k, k, -r, 0); g.quadraticCurveTo(-k, -k, 0, -r); g.fill(); g.restore(); }
 function puff(x, y, at){ for(let i = 0; i < 4; i++) sparks.push({ x, y, at: at + i*.03, a: i*Math.PI/2 + .4, col: ["#ffffff", "#8f80ea", "#cd6766", "#ffffff"][i] }); }
 /* a pop: 0 → 1 with a springy overshoot (in), or 1 → 0 squeezing flat and wide (out) */
-const popIn = u => u <= 0 ? 0 : u >= 1 ? 1 : 1 - Math.exp(-6*u)*Math.cos(9*u);
+const popIn = u => u <= 0 ? 0 : u >= .6 ? 1 : 1 - Math.exp(-9*u)*Math.cos(12*u);
 
 function layout(){ const lines = wrap(LINES[R.who][line], CARD_W - 16 - 60 - 12 - 16), row = Math.max(44, lines.length*20);
   return { lines, faceY: NOTCH.h + 16 + row/2, row, h: 16 + row + 16 + 30 }; }
 /* one movement, overlapped: they swell a touch and squeeze out of the bar while the card is already starting to grow,
    and pop out in it as it opens; on folding they squeeze out of the card first, the card folds, and they pop back home */
-const HOLD = 4.6;
+const HOLD = 6.5, DIM = .34;   /* how bright the shut lines stay */
 const ease3 = u => u < .5 ? 4*u*u*u : 1 - Math.pow(-2*u + 2, 3)/2;
 function start(){ scene = { mode }; t0 = performance.now()/1000; line = (line + 1) % 2; closeAt = 0; textA = 0;
   const L = layout(); face.x.x = face.x.t = NX - CARD_W/2 + 46; face.y.x = face.y.t = L.faceY; face.r.x = face.r.t = 13;
-  if(mode === "tele") puff(HOME.x, HOME.y, t0 + .14); }
+  if(mode !== "shut") puff(HOME.x, HOME.y, t0 + .1); }
+
+/* the wallpaper and the menu bar */
+function paintBar(g){
+  const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, "#2b2f57"); bg.addColorStop(1, "#171827"); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  const gl = g.createRadialGradient(W*.75, H, 10, W*.75, H, W*.6); gl.addColorStop(0, "rgba(120,100,230,.35)"); gl.addColorStop(1, "rgba(120,100,230,0)"); g.fillStyle = gl; g.fillRect(0, 0, W, H);
+  g.fillStyle = "rgba(14,15,24,.5)"; g.fillRect(0, 0, W, BAR);
+  g.fillStyle = "rgba(255,255,255,.85)"; g.font = "600 14px -apple-system, sans-serif"; g.textBaseline = "middle"; if(NX - NOTCH.w/2 > 100) g.fillText("Finder", 46, BAR/2);
+  g.font = "500 14px -apple-system, sans-serif"; g.fillStyle = "rgba(255,255,255,.72)"; ["File", "Edit", "View", "Go"].forEach((w, i) => { if(150 + i*50 < NX - NOTCH.w/2) g.fillText(w, 108 + i*50, BAR/2); });
+  g.textAlign = "right"; g.fillStyle = "rgba(255,255,255,.85)"; g.fillText(new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }), W - 20, BAR/2);
+  g.strokeStyle = "rgba(255,255,255,.8)"; g.lineWidth = 1.5; g.strokeRect(W - 108, BAR/2 - 5, 20, 10); g.fillStyle = "rgba(255,255,255,.8)"; g.fillRect(W - 106, BAR/2 - 3, 13, 6);
+  g.beginPath(); g.arc(W - 125, BAR/2 + 5, 9, -Math.PI*.78, -Math.PI*.22); g.stroke(); g.beginPath(); g.arc(W - 125, BAR/2 + 5, 4.5, -Math.PI*.78, -Math.PI*.22); g.stroke();
+  g.textAlign = "left";
+}
+/* the sign: v seconds since it was hung, out 0..1 as it is knocked off */
+function paintSign(g, v, out){ if(out >= 1) return;
+  const a = .62*Math.min(1, v/.12)*(1 - out), ang = .42*Math.exp(-1.5*v)*Math.sin(7.5*v + .6) + out*.9, bw = 23, bh = 10.5, top = 5.5;
+  g.save(); g.translate(HOME.x, HOME.y - 8 + out*out*12); g.rotate(ang); g.globalAlpha = a; g.fillStyle = g.strokeStyle = "#fff";
+  g.beginPath(); g.arc(0, 0, 1.1, 0, 7); g.fill();
+  g.lineWidth = .8; g.beginPath(); g.moveTo(-bw*.36, top); g.lineTo(0, 0); g.lineTo(bw*.36, top); g.stroke();
+  /* the board, with two shut lids cut out of it */
+  g.beginPath(); g.roundRect(-bw/2, top, bw, bh, 2.6); g.fill();
+  g.globalAlpha = Math.min(1, v/.12)*(1 - out); g.strokeStyle = "#23233f"; g.lineCap = "round"; g.lineWidth = 1.3;
+  for(const q of [-1, 1]){ g.beginPath(); g.moveTo(q*5.2 - 2.9, top + 4.5); g.quadraticCurveTo(q*5.2, top + (R.who === "gentleman" ? 6.6 : 8.6), q*5.2 + 2.9, top + 4.5); g.stroke(); }
+  g.restore(); }
+/* what is in their place in the bar right now: the eyes, on their way, or their trace */
+function paintHome(g, now, h){
+  const lk = lookAt(HOME.x, HOME.y, mouse.x, mouse.y); if(!lk) return;
+  if(h.sign) paintSign(g, h.sign.v, h.sign.out);
+  if(h.shut != null){ const c = Math.max(0, Math.min(1, h.shut)), e = q => Object.assign({}, q, { closed: null, shut: c, smile: 0 });
+    g.save(); g.globalAlpha = 1 - (1 - DIM)*c; R.drawFace(g, HOME.x, HOME.y, ER, Object.assign({}, lk, { l: e(lk.l), r: e(lk.r) })); g.restore(); return; }
+  if(h.scale > .01){ g.save(); g.translate(HOME.x, HOME.y); g.scale(Math.max(.01, h.scale + .5*h.squash), Math.max(.01, h.scale*(1 - .85*h.squash))); g.translate(-HOME.x, -HOME.y); R.drawFace(g, HOME.x, HOME.y, ER, lk); g.restore(); }
+}
+function paintSparks(g, now){
+  for(let i = sparks.length - 1; i >= 0; i--){ const s = sparks[i], k = (now - s.at)/.5; if(k > 1){ sparks.splice(i, 1); continue; } if(k < 0) continue;
+    const d = 6 + 10*popIn(k); star(g, s.x + Math.cos(s.a)*d, s.y + Math.sin(s.a)*d*.7, 3.2*(1 - k), 1 - k, s.col); }
+}
 
 function frame(now){
   now /= 1000; const dt = Math.min(.033, now - (frame.last || now)); frame.last = now;
   if(!scene && now > nextAt) start();
-  const L = layout(), u = scene ? now - t0 : 0, tele = scene && scene.mode === "tele";
+  const L = layout(), u = scene ? now - t0 : 0, signed = scene && scene.mode === "sign";
   const tFold = closeAt ? closeAt - t0 : HOLD + .5;
-  let open = false, homeScale = 1, homeSquash = 0, islScale = 0;
+  let open = false, homeScale = 1, homeSquash = 0, islScale = 0, shut = null, sign = null;
   if(scene){
     open = u >= .05 && u < tFold + .07;
-    if(tele){
-      /* leaving the bar: a little swell (anticipation), then flat and wide, gone */
-      if(u < .07){ homeScale = 1 + .1*ease3(u/.07); }
-      else if(u < .19){ const k = ease3((u - .07)/.12); homeScale = 1.1*(1 - k); homeSquash = k; }
-      else homeScale = 0;
-      /* coming home after the card folds */
-      if(u >= tFold + .17){ homeScale = popIn((u - tFold - .17)/.5); homeSquash = 0; if(!scene.home){ scene.home = true; puff(HOME.x, HOME.y, now); } }
-    }
+    /* leaving the bar: a little swell, then flat and gone; the trace fades in as they go */
+    if(u < .05) homeScale = 1 + .08*ease3(u/.05);
+    else if(u < .14){ const k = ease3((u - .05)/.09); homeScale = 1.08*(1 - k); homeSquash = k; }
+    else homeScale = 0;
+    if(scene.mode === "shut") shut = ease3(Math.min(1, u/.16));
+    if(signed && u > .1) sign = { v: u - .1, out: 0 };
+    /* coming home after the card folds */
+    if(u >= tFold + .12){ const v = u - tFold - .12; homeScale = popIn(v); homeSquash = 0; if(shut != null) shut = 1 - popIn(v); if(sign) sign.out = v/.28; if(!scene.home){ scene.home = true; if(shut == null) puff(HOME.x, HOME.y, now); } }
     /* in the card: they pop out as it grows, and squeeze out first when it folds */
-    islScale = tele ? popIn((u - .15)/.5) : Math.min(1, Math.max(0, (u - .2)/.25));
+    islScale = popIn(u - .1);
     if(u >= tFold){ const k = Math.min(1, (u - tFold)/.12); islScale *= 1 - ease3(k); }
-    if(u > tFold + (tele ? 1.0 : .6)){ scene = null; nextAt = now + 2.6; }
+    if(u > tFold + 1){ scene = null; nextAt = now + 2.6; }
   }
   isl.w.t = open ? CARD_W : NOTCH.w; isl.h.t = open ? NOTCH.h + L.h : NOTCH.h;
   for(let i = 0; i < 4; i++){ const h = dt/4; step(isl.w, h, 230, 23); step(isl.h, h, 230, 23); step(face.x, h, 260, 24); step(face.y, h, 260, 24); step(face.r, h, 260, 24); }
   const near = open && Math.abs(isl.h.x - isl.h.t) < 12; textA = near ? Math.min(1, textA + dt*7) : Math.max(0, textA - dt*14);
 
   g.setTransform(D, 0, 0, D, 0, 0); g.clearRect(0, 0, W, H);
-  const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, "#2b2f57"); bg.addColorStop(1, "#171827"); g.fillStyle = bg; g.fillRect(0, 0, W, H);
-  const gl = g.createRadialGradient(W*.75, H, 10, W*.75, H, W*.6); gl.addColorStop(0, "rgba(120,100,230,.35)"); gl.addColorStop(1, "rgba(120,100,230,0)"); g.fillStyle = gl; g.fillRect(0, 0, W, H);
-  g.fillStyle = "rgba(14,15,24,.5)"; g.fillRect(0, 0, W, BAR);
-  g.fillStyle = "rgba(255,255,255,.85)"; g.font = "600 14px -apple-system, sans-serif"; g.textBaseline = "middle"; g.fillText("Finder", 46, BAR/2);
-  g.font = "500 14px -apple-system, sans-serif"; g.fillStyle = "rgba(255,255,255,.72)"; ["File", "Edit", "View", "Go"].forEach((w, i) => g.fillText(w, 108 + i*50, BAR/2));
-  g.textAlign = "right"; g.fillStyle = "rgba(255,255,255,.85)"; g.fillText(new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }), W - 20, BAR/2);
-  g.strokeStyle = "rgba(255,255,255,.8)"; g.lineWidth = 1.5; g.strokeRect(W - 108, BAR/2 - 5, 20, 10); g.fillStyle = "rgba(255,255,255,.8)"; g.fillRect(W - 106, BAR/2 - 3, 13, 6);
-  g.beginPath(); g.arc(W - 125, BAR/2 + 5, 9, -Math.PI*.78, -Math.PI*.22); g.stroke(); g.beginPath(); g.arc(W - 125, BAR/2 + 5, 4.5, -Math.PI*.78, -Math.PI*.22); g.stroke();
-  g.textAlign = "left";
+  paintBar(g);
   g.fillStyle = "#000"; shape(isl.w.x, isl.h.x); g.fill();
-  /* at home in the bar: squeezing flat and wide as they go, springing up as they come back */
-  if(homeScale > .01){ const lk = lookAt(HOME.x, HOME.y, mouse.x, mouse.y); if(lk){ g.save(); g.translate(HOME.x, HOME.y);
-    const sy = homeScale*(1 - .85*homeSquash), sx = homeScale + .5*homeSquash; g.scale(Math.max(.01, sx), Math.max(.01, sy)); g.translate(-HOME.x, -HOME.y); R.drawFace(g, HOME.x, HOME.y, ER, lk); g.restore(); } }
+  const home = { shut, sign, scale: homeScale, squash: homeSquash };
+  paintHome(g, now, home);
   /* in the island */
   if(islScale > .01){ const fx = face.x.x, fy = face.y.x, lk = open ? lookAt(fx, fy, fx + 200, fy + 20) : lookAt(fx, fy, mouse.x, mouse.y);
     if(lk){ g.save(); shape(isl.w.x, isl.h.x); g.clip(); g.translate(fx, fy); g.scale(islScale, islScale); g.translate(-fx, -fy); R.drawFace(g, fx, fy, face.r.x, lk); g.restore(); } }
-  /* sparkles */
-  for(let i = sparks.length - 1; i >= 0; i--){ const s = sparks[i], k = (now - s.at)/.5; if(k > 1){ sparks.splice(i, 1); continue; } if(k < 0) continue;
-    const d = 6 + 10*popIn(k); star(s.x + Math.cos(s.a)*d, s.y + Math.sin(s.a)*d*.7, 3.2*(1 - k), 1 - k, s.col); }
+  paintSparks(g, now);
   if(textA > .01){ g.globalAlpha = textA; const x0 = NX - CARD_W/2 + 16 + 60 + 12;
     g.fillStyle = "#fff"; g.font = "600 15px -apple-system, BlinkMacSystemFont, sans-serif";
     const ty = NOTCH.h + 16 + (L.row - L.lines.length*20)/2 + 10; L.lines.forEach((l, i) => g.fillText(l, x0, ty + i*20));
@@ -127,6 +162,8 @@ function frame(now){
     [["Okay", "#fff", "#000"], ["Later", "#2b2d33", "#fff"]].forEach(([t, bgc, fc], i) => { const bx = NX - CARD_W/2 + 16 + i*(bw + 10);
       g.beginPath(); g.roundRect(bx, by, bw, 26, 13); g.fillStyle = bgc; g.fill(); g.fillStyle = fc; g.font = "700 13px -apple-system, sans-serif"; g.textAlign = "center"; g.fillText(t, bx + bw/2, by + 13); g.textAlign = "left"; });
     g.globalAlpha = 1; }
+  /* the right end of the bar, four times bigger */
+  z.setTransform(D*ZK, 0, 0, D*ZK, 0, 0); z.clearRect(0, 0, ZW, BAR); z.save(); z.translate(-(W - ZW), 0); paintBar(z); paintHome(z, now, home); paintSparks(z, now); z.restore();
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

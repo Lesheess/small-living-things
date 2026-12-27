@@ -1,6 +1,6 @@
-/* Roomie, living in the site's own menu bar: the same eyes as the Mac app (0.7), drawn the same way
-   (roomie/main.swift: v2Eye, drawV2Face): a soft white ball, a glossy iris with a white spot, lids of the
-   ball's colour with her liner or his crease, her curled lashes. The page is dark, so this is the dark-bar picture.
+/* Roomie, living in the site's own menu bar: the same eyes as the Mac app (0.11), drawn the same way
+   (roomie/main.swift: drawEyeShape, drawV2Face): one matte white shape that narrows to a line or a crescent, an iris
+   and one light spot; her violet eyeshadow, his heavy arched lid. The page is dark, so this is the dark-bar picture.
    He follows the pointer, blinks, squashes when clicked, cries on the third click in half a minute
    (the drops fall down the page), gets dizzy if you shake the pointer, dozes off if you leave the page
    alone, and his pupils turn into hearts when he says hello.
@@ -16,65 +16,69 @@
   let who = "madam"; try { who = localStorage.getItem("roomie-who") || "madam"; } catch(e){}
   if(who !== "madam" && who !== "gentleman") who = "madam";
 
-  /* ---------- one eye (0.7: the cartoon eyes, as in roomie/main.swift v2Eye) ---------- */
-  const V2 = {
-    madam: { rest: .04, iris: .7, irisC: ["#140f20", "#2b2150", "#6e5ecf", "#b1a6f5"], spot: .25, gap: .2, lashes: true },
-    gentleman: { rest: .33, iris: .5, irisC: ["#0b0d11", "#1c252d", "#435565", "#7d90a2"], spot: .18, gap: .16, lashes: false } };
+  /* ---------- one eye (0.11: one matte shape, as in roomie/main.swift drawEyeShape) ----------
+     The opening itself is the shape. It narrows to a soft line (blink, sleep) or a crescent (glad) and opens again;
+     e.shut (0 to 1) and e.smile (0 a line, 1 a crescent) come from settle(), on springs. */
+  const GAP = .24, ST = {
+    madam: { rest: .2, iris: .66, bend: .26, bow: .24, irisC: ["#1d1538", "#4a3a9e", "#8a7be6"] },
+    gentleman: { rest: .3, iris: .52, bend: .12, bow: .42, irisC: ["#10161c", "#2c3c4a", "#5f7789"] } };
+  const cl = (v, a, b) => Math.max(a, Math.min(b, v)), mix = (a, b, k) => a + (b - a)*k, ease = (a, b, v) => { const k = cl((v - a)/(b - a), 0, 1); return k*k*(3 - 2*k); };
+  const softMax = (a, b, k) => { const h = cl(.5 + .5*(a - b)/k, 0, 1); return mix(b, a, h) + k*h*(1 - h); };
   function heartPath(c, w){ c.beginPath(); c.moveTo(0, w*.85);
     c.bezierCurveTo(-w*.6, w*.45, -w, w*.2, -w, -w*.2); c.bezierCurveTo(-w, -w*.8, -w*.2, -w*.85, 0, -w*.45);
     c.bezierCurveTo(w*.2, -w*.85, w, -w*.8, w, -w*.2); c.bezierCurveTo(w, w*.2, w*.6, w*.45, 0, w*.85); c.closePath(); }
-  function lidY(R, top, tilt, x, right){ const s = right ? 1 : -1;
-    return -R*1.02 + top*2.04*R + tilt*R*(-x*s/R) - (1 - Math.min(1, (x/R)**2))*R*.1*Math.min(1, Math.max(0, top)*4); }
-  function lash(c, R, ang, len, w, s){
-    const bx = s*Math.sin(ang)*R, by = -Math.cos(ang)*R, nx = s*Math.sin(ang), ny = -Math.cos(ang), px = -ny, py = nx, turn = -s*.8;
-    const tx = bx + (nx*Math.cos(turn) - ny*Math.sin(turn))*len, ty = by + (nx*Math.sin(turn) + ny*Math.cos(turn))*len, cx = bx + nx*len*.62, cy = by + ny*len*.62;
-    c.beginPath(); c.moveTo(bx + px*w, by + py*w); c.quadraticCurveTo(cx + px*w*.5, cy + py*w*.5, tx, ty);
-    c.quadraticCurveTo(cx - px*w*.2, cy - py*w*.2, bx - px*w, by - py*w); c.closePath(); c.fill(); }
-  function eye(c, R, e, right, wet){
-    const st = V2[who], madam = who === "madam", s = right ? 1 : -1, lashC = "#ece8f6";
-    if(e.closed === "joy"){
-      c.save(); c.beginPath(); c.rect(-R*2, -R*2, R*4, R*4); c.arc(0, R*.8, R*.84, 0, TAU); c.clip("evenodd");
-      const cg = c.createLinearGradient(0, -R*.35, 0, R*.1); cg.addColorStop(0, "#fff"); cg.addColorStop(1, "#d9d7e1");
-      c.fillStyle = cg; c.beginPath(); c.arc(0, R*.42, R*.78, 0, TAU); c.fill(); c.restore();
-      if(st.lashes){ c.save(); c.translate(0, R*.42); c.fillStyle = lashC; [1, 1.24].forEach((a, i) => lash(c, R*.74, a, R*(.3 - i*.06), R*.07, s)); c.restore(); }
-      return; }
-    const shut = !!e.closed, top = shut ? .9 : Math.max(-.1, Math.min(1.02, st.rest + e.up*(1 - st.rest) + Math.max(0, e.py)*.1));
-    const tilt = (right ? -e.ang : e.ang)*.57, pup = Math.max(.7, Math.min(1.25, e.pupil/.42));
-    const gx = Math.max(-1, Math.min(1, e.px/.68)), gy = Math.max(-1, Math.min(1, e.py/.68)), small = R < 10;
-    c.save(); c.beginPath(); c.arc(0, 0, R, 0, TAU); c.clip();
-    const g0 = c.createRadialGradient(-R*.3, -R*.38, R*.05, 0, 0, R*1.05);
-    g0.addColorStop(0, "#fff"); g0.addColorStop(.62, "#f3f2ef"); g0.addColorStop(1, "#d3d1dc"); c.fillStyle = g0; c.fillRect(-R, -R, 2*R, 2*R);
-    const ix = gx*R*.34, iy = gy*R*.3, ri = R*st.iris*pup;
-    if(e.spiral > .5){ c.strokeStyle = st.irisC[1]; c.lineWidth = R*.13; c.lineCap = "round"; c.beginPath();
-      for(let k = 0; k <= 60; k++){ const q = k/60, a = e.spin + q*Math.PI*5, rr = R*.76*q; k ? c.lineTo(Math.cos(a)*rr, Math.sin(a)*rr) : c.moveTo(Math.cos(a)*rr, Math.sin(a)*rr); } c.stroke(); }
-    else if(e.heart <= .02){
-      c.save(); c.beginPath(); c.arc(ix, iy, ri, 0, TAU); c.clip();
-      const ig = c.createLinearGradient(0, iy - ri, 0, iy + ri); [0, .5, .84, 1].forEach((o, i) => ig.addColorStop(o, st.irisC[i]));
-      c.fillStyle = ig; c.fillRect(ix - ri, iy - ri, 2*ri, 2*ri);
-      c.fillStyle = "rgba(4,3,8,.75)"; c.beginPath(); c.arc(ix, iy - ri*.06, ri*.46, 0, TAU); c.fill(); c.restore();
-      c.fillStyle = "#fff"; c.beginPath(); c.arc(-R*.22 + ix*.3, -R*.25 + iy*.3, R*(small ? .2 : st.spot*(wet ? 1.25 : 1)*.8), 0, TAU); c.fill(); }
-    const N = 24, xs = [...Array(N + 1)].map((_, i) => -R*1.05 + 2.1*R*i/N), Y = x => lidY(R, top, tilt, x, right);
-    if(top > -.05){
-      c.beginPath(); c.moveTo(-R*1.1, -R*1.2); xs.forEach(x => c.lineTo(x, Y(x))); c.lineTo(R*1.1, -R*1.2); c.closePath();
-      const lg = c.createLinearGradient(0, -R, 0, Math.max(-R + 1, Y(0)));
-      if(madam){ lg.addColorStop(0, "#fbfaf8"); lg.addColorStop(1, "#e3dfeb"); } else { lg.addColorStop(0, small ? "#f1f0f3" : "#e4e3e9"); lg.addColorStop(1, small ? "#dcdae2" : "#c8c6d1"); }
-      c.fillStyle = lg; c.fill();
-      const k = small ? .7 : 1, wv = x => { if(madam){ const t = (x*s/R + 1.05)/2.1; return k*(R*.035 + R*.105*t*t); } return k*R*(.035 + .035*(1 - (x/R)**2)); }, a = madam ? .3 : .4;
-      c.beginPath(); xs.forEach((x, i) => i ? c.lineTo(x, Y(x) - wv(x)*a) : c.moveTo(x, Y(x) - wv(x)*a)); [...xs].reverse().forEach(x => c.lineTo(x, Y(x) + wv(x)*(1 - a)));
-      c.closePath(); c.fillStyle = madam ? "#1b1724" : "#2b2f37"; c.fill(); }
+  function eye(c, r, e, right, wet){
+    const st = ST[who], madam = who === "madam", s = right ? 1 : -1, tiny = r < 12;
+    const k = e.closed ? 1 : cl(e.shut || 0, 0, 1), m = e.closed ? (e.closed === "joy" ? 1 : 0) : cl(e.smile || 0, 0, 1);
+    const gx = cl(e.px/.68, -1, 1), gy = cl(e.py/.68, -1, 1), heart = e.heart || 0, spiral = e.spiral || 0, ang = e.ang || 0, upv = e.up || 0;
+    const lid = cl(st.rest + upv*(1 - st.rest)*(madam && upv > 0 ? .75 : 1) + Math.max(0, gy)*(madam ? .1 : .07) - Math.max(0, -gy)*(madam ? .12 : .17), -.06, .86);
+    const tilt = (right ? -ang : ang)*.57, lidY = -r + 2*r*lid, corner = r*.3*Math.max(.001, Math.min(1, Math.max(lid*6, Math.abs(tilt)*4)));
+    c.save(); if(!madam) c.translate(0, -r*.53*cl(lid, 0, .3));
+    const cT = mix(k, Math.pow(k, 1.5), m), cB = mix(Math.pow(k, 1.35), Math.min(1, 1 - Math.pow(1 - k, 1.6)), m);
+    const thick = r*mix(tiny ? .24 : .15, .354, m), y0 = r*mix(.34, .22, m), bend = mix(st.bend, -.62, m), thp = mix(.42, .8, m), sq = mix(1, .84, k);
+    const dome = x => Math.max(0, 1 - (x/r)*(x/r)), th = x => thick*Math.pow(dome(x), thp), line = x => y0 + bend*dome(x)*r;
+    const edge = x => lidY - tilt*x*s + (.7 - dome(x))*r*st.bow, floor = x => r*Math.sqrt(dome(x));
+    const top = x => mix(softMax(-r*Math.sqrt(dome(x)), edge(x), corner), line(x) - th(x)/2, cT), bottom = x => mix(floor(x), line(x) + th(x)/2, cB);
+    /* the eye ends where the lid meets the lower edge */
+    const end = d => { let a = r*.55, b = r; if(edge(d*b) <= floor(d*b)) return b; for(let i = 0; i < 9; i++){ const q = (a + b)/2; if(edge(d*q) < floor(d*q)) a = q; else b = q; } return mix(a, r, cT); };
+    const N = 40, eL = end(-1), eR = end(1), xs = [], tops = [], arc = [];
+    for(let i = 0; i <= N; i++){ const u = -Math.cos(i/N*Math.PI), x = u*(u < 0 ? eL : eR); xs.push(x); tops.push(top(x)); arc.push(Math.max(0, Math.sin(i/N*Math.PI))); }
+    /* her eyeshadow: a matte violet lid riding on the upper edge; it folds away as the eye opens wide */
+    if(madam){ const h = r*mix(mix(.13, .36, ease(-.06, .2, lid)), .2, k), under = r*.05; c.beginPath();
+      xs.forEach((x, i) => i ? c.lineTo(x*sq, tops[i] + under*arc[i]) : c.moveTo(x*sq, tops[i] + under*arc[i]));
+      for(let i = N; i >= 0; i--){ const u = (xs[i] + eL)/(eL + eR), o = right ? u : 1 - u; c.lineTo(xs[i]*sq, tops[i] - h*Math.pow(Math.max(0, Math.sin(Math.PI*u)), .62)*(.7 + .5*o)); }
+      c.closePath(); c.fillStyle = "#8b7ce0"; c.fill(); }
+    c.beginPath(); xs.forEach((x, i) => i ? c.lineTo(x*sq, tops[i]) : c.moveTo(x*sq, tops[i]));
+    for(let i = N; i >= 0; i--) c.lineTo(xs[i]*sq, Math.max(tops[i] + th(xs[i])*.6*(1 - k)*arc[i], bottom(xs[i])));
+    c.closePath(); const wg = c.createLinearGradient(0, -r, 0, r); wg.addColorStop(0, "#fff"); wg.addColorStop(1, "#e6e3ee"); c.fillStyle = wg; c.fill(); c.clip();
+    const ia = (1 - ease(.76, .92, k))*(1 - ease(.02, .2, heart)), dz = ease(.3, .6, spiral), al = c.globalAlpha;
+    if(ia > 0 && dz < 1){
+      const pup = cl(e.pupil/.42, .55, 1.3), ri = r*st.iris*mix(1, pup, .55), room = r - ri*.86, ix = gx*room*.8, iy0 = gy*room*.8 + r*.3*k;
+      const rim = (1 - ease(.08, .45, k))*(1 - ease(.34, .5, lid)), tx = top(cl(ix, -r, r)), iy = mix(iy0, Math.max(iy0, tx + ri + r*.07), rim), an = Math.atan2(gy, gx);
+      c.save(); c.globalAlpha = al*ia*(1 - dz); c.translate(ix, iy); c.rotate(an); c.scale(1 - .1*Math.min(1, Math.hypot(gx, gy)), 1); c.rotate(-an);
+      const ig = c.createLinearGradient(0, -ri, 0, ri); [0, .55, 1].forEach((o, i) => ig.addColorStop(o, st.irisC[i])); c.fillStyle = ig; c.beginPath(); c.arc(0, 0, ri, 0, TAU); c.fill();
+      c.fillStyle = "#0b0912"; c.beginPath(); c.arc(0, 0, ri*.56*pup, 0, TAU); c.fill();
+      const hr = ri*(tiny ? .27 : .2)*(wet ? 1.35 : 1); c.fillStyle = "#fff"; c.beginPath(); c.arc(-ri*.34, Math.max(-ri*.36, tx - iy + hr*1.5), hr, 0, TAU); c.fill(); c.restore(); }
+    if(dz > 0 && ia > 0){ c.save(); c.globalAlpha = al*ia*dz; c.strokeStyle = st.irisC[1]; c.lineWidth = r*.13; c.lineCap = "round"; c.beginPath();
+      for(let i = 0; i <= 60; i++){ const q = i/60, a = e.spin + q*Math.PI*5, rr = r*.74*q*mix(.6, 1, dz); i ? c.lineTo(Math.cos(a)*rr, Math.sin(a)*rr) : c.moveTo(Math.cos(a)*rr, Math.sin(a)*rr); } c.stroke(); c.restore(); }
     c.restore();
-    if(st.lashes){ const yL = Math.max(-R*.999, Math.min(R*.999, Y(s*R*.9))), la = Math.acos(-yL/R); c.fillStyle = lashC;
-      [.78, 1.05, 1.32].forEach((a, i) => lash(c, R*.98, Math.max(a, la + .1 + i*.27), R*(.4 - i*.06), R*.075, s)); }
-    if(e.heart > .02 && !shut){ const hw = R*.74*e.heart; c.save(); c.translate(ix*.3, iy*.3 + R*.05); heartPath(c, hw); c.clip();
-      const hg = c.createLinearGradient(0, -hw, 0, hw); hg.addColorStop(0, "#e59392"); hg.addColorStop(1, "#c45a59"); c.fillStyle = hg; c.fillRect(-hw, -hw, 2*hw, 2*hw); c.restore(); }
-  }
+    if(heart > .02 && k < .9){ const hw = r*.74*heart; c.save(); c.translate(gx*r*.1, gy*r*.09 + r*.05); heartPath(c, hw); const hg = c.createLinearGradient(0, -hw, 0, hw);
+      hg.addColorStop(0, "#d97573"); hg.addColorStop(1, "#c45a59"); c.fillStyle = hg; c.fill(); c.restore(); } }
+  /* eyes never jump shut: what was asked for (closed) is reached on a spring. Each view keeps its own memory */
+  function settle(mem, look, t){
+    const dt = cl(t - (mem.t == null ? t : mem.t), 0, .05), n = Math.max(1, Math.ceil(dt/.004)), h = dt/n; mem.t = t; if(!mem.e) mem.e = [{ x: 0, v: 0, m: 0 }, { x: 0, v: 0, m: 0 }];
+    const one = (e, q) => { const w = e.closed, joy = w === "joy" ? 1 : 0; if(w){ if(q.x < .08) q.m = joy; else q.m += (joy - q.m)*Math.min(1, dt*16); }
+      const [K, C] = !w ? [330, 33] : joy ? [300, 31] : w === "sleep" ? [60, 15] : [3000, 104];
+      for(let i = 0; i < n; i++){ q.v += (K*((w ? 1 : 0) - q.x) - C*q.v)*h; q.x += q.v*h; }
+      return Object.assign({}, e, { closed: null, shut: cl(q.x, 0, 1), smile: q.m }); };
+    return Object.assign({}, look, { l: one(look.l, mem.e[0]), r: one(look.r, mem.e[1]) }); }
   function drop(c, x, y, r, color, a){ c.save(); c.globalAlpha = a; c.translate(x, y); c.fillStyle = color; c.beginPath(); c.moveTo(0, -r*1.8);
     c.bezierCurveTo(r*.2, -r*.9, r, -r*.3, r, r*.15); c.arc(0, r*.15, r, 0, Math.PI); c.bezierCurveTo(-r, -r*.3, -r*.2, -r*.9, 0, -r*1.8); c.fill(); c.restore(); }
 
   /* ---------- the face: two eyes in a box ---------- */
   function face(W, H, look){
     g.setTransform(D, 0, 0, D, 0, 0); g.clearRect(0, 0, W, H);
-    const eh = 16, fw = eh*2.22, R0 = Math.min(eh/2*.94, fw/(4 + V2[who].gap)), RD = window.RoomieDance;
+    const eh = 16, fw = eh*2.22, R0 = Math.min(eh/2*.94, fw/(4 + GAP)), RD = window.RoomieDance;
     /* dancing (dance.js): the face slides and tilts, and little notes float up beside it */
     if(RD && look.beat != null) RD.notes(g, W/2, H/2, R0, look, who);
     g.save(); if(RD) RD.transform(g, W/2, H/2, R0, look); const cs = drawFace(g, W/2, H/2, R0, look); g.restore(); return cs;
@@ -82,12 +86,12 @@
   /* two eyes centred on (cx, cy), each R0 in radius; used by the bar, the laptop and the cards (as: draw the other one) */
   function drawFace(g, cx, cy0, R0, look, as){
     if(as && as !== who){ const was = who; who = as; try { return drawFace(g, cx, cy0, R0, look); } finally { who = was; } }
-    const st = V2[who], cy = cy0 + look.hop*R0/7.5;
+    const cy = cy0 + look.hop*R0/7.5;
     g.save();
     if(look.squash){ g.translate(cx, cy + R0); g.scale(1 + .16*look.squash, 1 - .3*look.squash); g.translate(-cx, -cy - R0); }
     const cs = [look.l, look.r].map((e, i) => { const right = i === 1, gx = Math.max(-1, Math.min(1, e.px/.68)), gy = Math.max(-1, Math.min(1, e.py/.68));
-      const x = cx + (right ? 1 : -1)*(R0 + R0*st.gap/2) + gx*R0*.12, y = cy + gy*R0*.08;
-      g.save(); g.translate(x, y); if(e.closed === "blink" || e.closed === "sleep") g.scale(1.04, .92); eye(g, R0, e, right, look.tear != null); g.restore(); return [x, y]; });
+      const x = cx + (right ? 1 : -1)*(R0 + R0*GAP/2) + gx*R0*.12, y = cy + gy*R0*.08;
+      g.save(); g.translate(x, y); eye(g, R0, e, right, look.tear != null); g.restore(); return [x, y]; });
     if(look.tear != null) cs.forEach((c, i) => { const q = (look.tear + i*.5) % 1, side = i ? 1 : -1;
       drop(g, c[0] + side*R0*.72, c[1] + R0*.6 + q*R0*1.3, R0*.16, TEAR, Math.min(1, (1 - q)*3)); });
     g.restore(); return cs;
@@ -99,7 +103,7 @@
   let up = [0, 0], ang = [0, 0], pupil = .42, micro = [0, 0], nextMicro = 0, blinkUntil = 0, nextBlink = T() + 1.6, flutterAt = 0;
   let winkAt = -100, pokes = [], pokeAt = -100, cryUntil = 0, loveAt = -100, happyUntil = 0, dizzy = 0, asleep = false, startleUntil = 0;
   let sign = 0, flips = [], lastX = P.x, lastT = T(), dropAt = 0, dropLeft = true;
-  const bits = [];
+  const bits = [], barMem = {};
   function love(t){ loveAt = t; happyUntil = t + 2.4 + .8; }
   function heartAmount(t){ const u = t - loveAt; if(u < 0 || u >= 2.4) return 0;
     let x = 1 - Math.exp(-7*u)*Math.cos(15*u);
@@ -146,7 +150,7 @@
     const heart = heartAmount(t), startled = t < startleUntil, happy = t < happyUntil && heart === 0 && !startled && !crying;
     if(t > nextBlink){ blinkUntil = t + .13; if(madam && Math.random() < .35) flutterAt = blinkUntil + .12; nextBlink = t + 1.8 + Math.random()*4.2; }
     if(flutterAt && t >= flutterAt){ blinkUntil = t + .11; flutterAt = 0; }
-    const [K, C, lazy, microEvery, microSize] = madam ? [150, 9, .03, .9, .05] : [55, 7.2, .14, 2.6, .03];
+    const [K, C, lazy, microEvery, microSize] = madam ? [420, 31, .03, .9, .05] : [150, 21, .14, 2.6, .03];
     if(t > nextMicro){ micro = [(Math.random()*2 - 1)*microSize, (Math.random()*2 - 1)*microSize*.7]; nextMicro = t + microEvery*(.6 + Math.random()*.8); }
     const look = { l:null, r:null, tear:null, hop:0, squash:0 };
     for(let i = 0; i < 2; i++){
@@ -160,12 +164,12 @@
           if(i === 0 && Math.hypot(tx - tgt[i][0], ty - tgt[i][1]) > .6 && t > blinkUntil + .6) blinkUntil = t + .12;
           tgt[i] = [tx, ty]; }
         tx = tgt[i][0] + micro[0]; ty = tgt[i][1] + micro[1]; } else tgt[i] = [tx, ty];
-      v[i][0] += (K*(tx - p[i][0]) - C*v[i][0])*dt; v[i][1] += (K*(ty - p[i][1]) - C*v[i][1])*dt;
-      p[i][0] += v[i][0]*dt; p[i][1] += v[i][1]*dt;
+      const n = Math.max(1, Math.ceil(dt/.008)), hh = dt/n;                       /* small steps: a slow frame must not shake them */
+      for(let j = 0; j < n; j++){ v[i][0] += (K*(tx - p[i][0]) - C*v[i][0])*hh; v[i][1] += (K*(ty - p[i][1]) - C*v[i][1])*hh; p[i][0] += v[i][0]*hh; p[i][1] += v[i][1]*hh; }
       const m = Math.hypot(p[i][0], p[i][1]); if(m > L){ const nx = p[i][0]/m, ny = p[i][1]/m, vn = v[i][0]*nx + v[i][1]*ny; p[i][0] = nx*L; p[i][1] = ny*L; if(vn > 0){ v[i][0] -= 1.5*vn*nx; v[i][1] -= 1.5*vn*ny; } }
       const q = Math.min(1, dt*14); up[i] += ((crying ? .3 : dz*(i ? .05 : .16)) - up[i])*q; ang[i] += ((crying ? (i ? .42 : -.42) : 0) - ang[i])*q;
       if(!i) pupil += ((startled ? .24 : crying ? .32 : .37 + .17*near + (madam ? .02 : 0)) - pupil)*Math.min(1, dt*6);
-      const e = { px:p[i][0], py:p[i][1], pupil, up:startled ? 0 : up[i], ang:ang[i], closed:null, spiral:dz, spin:t*7*(i ? -1 : 1), heart:0 };
+      const e = { px:p[i][0], py:p[i][1], pupil, up:startled ? (madam ? -.25 : -.45) : up[i], ang:ang[i], closed:null, spiral:dz, spin:t*7*(i ? -1 : 1), heart:0 };
       if(heart > 0){ e.heart = heart; e.up = madam ? -.25 : -.55; }
       if(wince){ if(t - pokeAt < .14) e.closed = "blink"; }
       else if(asleep) e.closed = "sleep";
@@ -178,7 +182,7 @@
     if(crying) look.tear = (t*.7) % 1;
     const pu = t - pokeAt; if(pu >= 0 && pu < .9 && !crying) look.squash = Math.exp(-6*pu)*Math.cos(14*pu);
     const lu = t - loveAt; if(lu >= 0 && lu < .35) look.hop = -Math.sin(lu/.35*Math.PI)*2.5;
-    shared.look = look; const cs = face(w, h, window.RoomieDance ? window.RoomieDance.apply(look, who) : look);
+    shared.look = look; const cs = face(w, h, settle(barMem, window.RoomieDance ? window.RoomieDance.apply(look, who) : look, t));
     /* the tears that fall out of the bar and down the page */
     if(crying && !still && t - dropAt > 1){ dropAt = t; dropLeft = !dropLeft; bits.push({ k:0, x:b.left + cs[dropLeft ? 0 : 1][0], y:b.bottom + 2, vy:30, age:0, s:4.5 }); }
     /* the screen-sized layer for tears is touched only while something falls: clearing it every frame kept the GPU busy */
@@ -196,7 +200,7 @@
     requestAnimationFrame(frame);
   }
   /* the stage (stage.js) draws the same roommate, bigger, from the same feelings */
-  const shared = window.Roomie = { look: null, drawFace, poke, love: () => love(T()), wink: (delay = .15) => { winkAt = T() + delay; moved = T(); }, get who(){ return who; } };
+  const shared = window.Roomie = { look: null, drawFace, settle, poke, love: () => love(T()), wink: (delay = .15) => { winkAt = T() + delay; moved = T(); }, get who(){ return who; } };
   requestAnimationFrame(frame);
 })();
 

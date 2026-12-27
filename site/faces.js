@@ -8,6 +8,7 @@
   const io = new IntersectionObserver(es => es.forEach(e => e.isIntersecting ? shown.add(e.target) : shown.delete(e.target)));
   cvs.forEach(cv => { io.observe(cv);
     cv.addEventListener("click", () => { if(cv.dataset.face === R.who) R.poke(); else { const b = document.querySelector('[data-who="' + cv.dataset.face + '"]'); if(b) b.click(); } }); });
+  const mem = new Map();
   function frame(){
     requestAnimationFrame(frame);
     const base = R.look; if(!base || document.hidden) return;
@@ -22,6 +23,7 @@
       let look = Object.assign({}, base, { l: eye(base.l), r: eye(base.r), tear: mine ? base.tear : null });
       if(!mine) Object.assign(look, { squash: 0, hop: 0 });
       const RD = window.RoomieDance; if(RD && mine) look = RD.apply(look, who);
+      if(!mem.has(cv)) mem.set(cv, {}); look = R.settle(mem.get(cv), look, performance.now()/1000);
       g.save(); if(RD && mine) RD.transform(g, cx, cy, R0, look); R.drawFace(g, cx, cy, R0, look, who); g.restore();
       cv.style.cursor = "pointer"; });
   }

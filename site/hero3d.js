@@ -132,8 +132,10 @@ function start(){
       look = Object.assign({}, look, { l: wide(look.l), r: wide(look.r) }); }
     return inBar && window.RoomieDance ? window.RoomieDance.apply(look, R.who) : look;
   }
+  const faceMem = {};
   function paintFace(look, sx, sy){
     fg.setTransform(1, 0, 0, 1, 0, 0); fg.clearRect(0, 0, FW, FHt); if(!look) return;
+    look = R.settle(faceMem, look, performance.now()/1000);
     const RD = window.RoomieDance, cx = FW/2;
     if(RD && look.beat != null) RD.notes(fg, cx, FCY, FR, look, R.who);
     fg.save(); fg.translate(cx, FCY + FR*1.05); fg.scale(sx, sy); fg.translate(-cx, -(FCY + FR*1.05));   /* squash and stretch from their feet */
