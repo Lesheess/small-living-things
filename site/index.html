@@ -13,7 +13,7 @@
 <meta property="og:url" content="https://lesheess.github.io/small-living-things/">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="roomie/media/icon.png">
-<link rel="stylesheet" href="style.css?v=0.18">
+<link rel="stylesheet" href="style.css?v=0.19">
 <script type="importmap">{ "imports": { "three": "./vendor/three/three.module.js?v=r187min" } }</script>
 </head>
 <body>
@@ -21,7 +21,7 @@
 <header class="bar">
   <a class="home" href="./">Small Living Things</a>
   <a href="#install">Install</a>
-  <a href="#us">Who made it</a>
+  <a class="who-link" href="#us">Who made it</a>
   <span class="gap"></span>
   <canvas data-roomie></canvas>
   <time data-clock></time>
@@ -37,16 +37,16 @@
         <h1>Roomie lives in your menu bar.</h1>
         <p class="cues"><span class="cue">Scroll to open
           <svg width="12" height="14" viewBox="0 0 12 14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 1v11M1.5 7.5 6 12l4.5-4.5"/></svg></span>
-          <a class="quick" href="roomie/Roomie.zip?v=0.11.1" download>or download it now · 1 MB</a></p>
+          <a class="quick" href="roomie/Roomie.zip?v=0.11.2" download><span class="or">or </span>download it now · 1 MB</a></p>
       </div>
       <div class="outro">
         <p class="lead">A pair of eyes that <b>keeps you company</b>, and keeps an eye on you.</p>
         <div class="get">
-          <a class="btn" href="roomie/Roomie.zip?v=0.11.1" download>Download for Mac</a>
+          <a class="btn" href="roomie/Roomie.zip?v=0.11.2" download>Download for Mac</a>
           <button class="share" type="button" data-share>Send the link to my Mac</button>
           <button class="play" type="button" data-play aria-pressed="false"><b aria-hidden="true">♪</b> <span>Put a song on</span></button>
         </div>
-        <span class="small">Free · no network · no account · <a href="https://github.com/Lesheess/small-living-things">source on GitHub</a><br>Version 0.11.1 · 1 MB · macOS 13 or later, Apple silicon and&nbsp;Intel</span>
+        <span class="small">Free · no network · no account · <a href="https://github.com/Lesheess/small-living-things">source on GitHub</a><br>Version 0.11.2 · 1 MB · macOS 13 or later, Apple silicon and&nbsp;Intel</span>
         <p class="phone-note">Roomie is for Macs. Send it to yours.</p>
       </div>
     </div>
@@ -74,7 +74,7 @@
   <section class="nudge">
     <h2>They ask you to look away, to walk, and&nbsp;to&nbsp;go&nbsp;to&nbsp;bed.</h2>
     <p class="lead">Every twenty-five minutes, twenty seconds of looking far away; they count, and chime. After a long sit, a walk. Past half past midnight, bed.</p>
-    <figure class="shot"><img src="roomie/media/caught.png?v=0.11" width="640" height="168" alt="Madam's card under the notch: her eyes narrowed, following you, and her line: “Going, you said. Darling, I can see you.”">
+    <figure class="shot"><span class="crop"><img src="roomie/media/caught.png?v=0.12" width="640" height="168" alt="Madam's card under the notch: her eyes narrowed, following you, and her line: “Going, you said. Darling, I can see you.”"></span>
       <figcaption>Say you'll walk and stay put, and they will notice.</figcaption></figure>
   </section>
 
@@ -103,7 +103,8 @@
       <li><b>To keep them after a restart:</b> right-click the eyes and choose <kbd>Open at Login</kbd>.</li>
     </ol>
     <p class="small">Don't see them? On a full menu bar, macOS hides icons behind the notch. Quit an app you don't need there, and they will appear.</p>
-    <div class="get"><a class="btn" href="roomie/Roomie.zip?v=0.11.1" download>Download for Mac</a></div>
+    <div class="get"><a class="btn" href="roomie/Roomie.zip?v=0.11.2" download>Download for Mac</a>
+      <button class="share" type="button" data-share>Send the link to my Mac</button></div>
     </div>
   </section>
 
@@ -126,7 +127,7 @@
     <details>
       <summary>Moving out</summary>
       <p>If you turned on <kbd>Open at Login</kbd>, right-click the eyes and turn it off. Then choose <kbd>Quit Roomie</kbd> and drag Roomie from Applications to the Trash.</p>
-      <p class="dim">The only thing they remember is who lives here.</p>
+      <p class="dim">They remember who lives here, the name you gave them, and what you chose in their menu. Nothing else.</p>
     </details>
     </div>
   </section>
@@ -148,6 +149,6 @@
 setTimeout(() => { const m = document.querySelector(".mac"); if(m && !m.classList.contains("live")){ m.classList.add("flat"); document.body.classList.remove("mac-on"); } }, 6000);</script>
 <script src="faces.js?v=0.15"></script>
 <script src="sky.js?v=0.2"></script>
-<script type="module" src="hero3d.js?v=0.30"></script>
+<script type="module" src="hero3d.js?v=0.31"></script>
 </body>
 </html>

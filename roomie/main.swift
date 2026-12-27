@@ -392,7 +392,8 @@ func drawEyeShape(_ g: CGContext, R r: CGFloat, e: EyeLook, right: Bool, who: Wh
   func edge(_ x: CGFloat) -> CGFloat { lidY - tilt*x*s + (0.7 - dome(x))*r*bow }
   func top(_ x: CGFloat) -> CGFloat { mixf(softMax(-r*sqrt(dome(x)), edge(x), corner), line(x) - th(x)/2, cT) }
   func floor(_ x: CGFloat) -> CGFloat { var y = r*sqrt(dome(x))
-    if e.low > 0.01 { y = -softMax(-y, -(r*0.94 - e.low*2*r + dome(x)*r*0.05), r*0.34*min(1, e.low*5)) }
+    /* the lower lid is an arch too, low in the middle and rising to the corners; straight, a squint looked cut with a ruler */
+    if e.low > 0.01 { y = -softMax(-y, -(r*0.97 - e.low*2*r + (dome(x) - 0.7)*r*0.42*min(1, e.low*5)), r*0.34*min(1, e.low*5)) }
     return y }
   func bottom(_ x: CGFloat) -> CGFloat { mixf(floor(x), line(x) + th(x)/2, cB) }
   /* the eye ends where the lid meets the lower edge; past that a drooping lid used to run on as a thin whisker */

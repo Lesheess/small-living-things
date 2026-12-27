@@ -146,7 +146,8 @@ function start(){
   /* ---------- the story ---------- */
   const R0 = 6.6, RB = 70, SPOT = { x: SW/2, y: SH*.3 };
   const header = document.querySelector(".bar canvas[data-roomie]");
-  let visible = true, ps = still ? 1 : 0, lastT = T(), W = 0, H = 0, hitR = 0, introBottom = 0, outroH = 0;
+  if(header) header.inert = document.body.classList.contains("mac-on");   /* unseen, so not a stop for the keyboard either */
+  let visible = true, ps = still ? 1 : 0, lastT = T(), W = 0, H = 0, hitR = 0, introBottom = 0, outroH = 0, stillH = 0;
   /* the lid is a spring they push: up when they lift it, down with a bump when they let go */
   let lidA = 1, lidV = 0, lidUp = false, lidUntil = T() + .6, liftTo = 24, near = false, jolt = 0, poked = false, scrolled = still;
   /* the jump: from their spot in the screen to the menu bar, and back when you scroll up */
@@ -168,7 +169,8 @@ function start(){
     const goal = still ? 1 : clamp(-sb.top/Math.max(1, sb.height - vh));
     ps += (goal - ps)*(1 - Math.exp(-dt*6)); if(Math.abs(goal - ps) < .0004) ps = goal;
     const p = ps, open = 1 - Math.pow(1 - map(p, .02, .27), 2.2), light = map(p, .17, .3), zoom = ease(map(p, .34, .64));
-    if(!still){ const io = map(p, .015, .1); intro.style.opacity = String(1 - io); intro.style.transform = "translateY(" + (-24*io) + "px)"; }   /* the words make way as the lid comes up */
+    if(!still){ const io = map(p, .015, .1); intro.style.opacity = String(1 - io); intro.style.transform = "translateY(" + (-24*io) + "px)";
+      intro.style.visibility = io >= 1 ? "hidden" : ""; }   /* the words make way as the lid comes up */
     const oa = map(p, .58, .68); outro.style.opacity = String(oa); outro.style.pointerEvents = oa > .5 ? "" : "none";
 
     /* the lid. Shut, they lift it now and then and look out; the pointer coming near (or a click) brings them out at once */
@@ -225,7 +227,8 @@ function start(){
     const oS = { x: W/2, y: clamp((introBottom + H)/2 - H*.03, H*.45, H*.66) };
     /* close up: the eyes in the bar, the line and the buttons right under it, centred together below the page's own bar */
     const target = Math.max(60, Math.min(124, W*.072)), half = target*BAR/(4*R0), oh = outroH;
-    const gTop = still ? Math.max(introBottom + 12, 40) : 32;   /* their menu bar right under the page's own: the bezel above it hides behind that */
+    const gTop = still ? introBottom : 32;   /* their menu bar right under the page's own: the bezel above it hides behind that */
+    if(still){ const need = Math.ceil(gTop + 2*half + oh + 56); if(need !== stillH){ stillH = need; stick.style.minHeight = "max(100svh, " + need + "px)"; } }   /* a low window: the screen grows instead of cutting the buttons */
     const F = { x: W/2, y: gTop + half };
     const below = F.y + half, otop = Math.round(below + Math.max(24, (H - below - oh)*.4)) + "px";   /* the words in the middle of the screen under the bar */ if(outro.style.top !== otop) outro.style.top = otop;
     const eyeW = lid.localToWorld(onLid(eyeAt.x, eyeAt.y)), nrm = v3(0, 0, 1).transformDirection(lid.matrixWorld), upL = v3(0, 1, 0).transformDirection(lid.matrixWorld);
