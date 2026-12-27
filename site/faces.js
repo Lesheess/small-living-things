@@ -1,5 +1,5 @@
 /* Who moves in: each of them big on their card, alive, looking at you. The one who lives here feels what the bar feels
-   (hearts when chosen, a poke); the other one only watches. Click a face to poke it. */
+   (hearts when chosen, a poke); the other one only watches. Click a face to poke it, stroke it and it melts, whoever lives here. */
 (function(){
   const R = window.Roomie, cvs = [...document.querySelectorAll("canvas[data-face]")];
   if(!R || !cvs.length) return;
@@ -7,7 +7,8 @@
   const shown = new Set();
   const io = new IntersectionObserver(es => es.forEach(e => e.isIntersecting ? shown.add(e.target) : shown.delete(e.target)));
   cvs.forEach(cv => { io.observe(cv);
-    cv.addEventListener("click", () => { if(cv.dataset.face === R.who) R.poke(); else { const b = document.querySelector('[data-who="' + cv.dataset.face + '"]'); if(b) b.click(); } }); });
+    R.strokable(cv, () => cv.dataset.face, () => true, () => cv.clientWidth*.05);
+    cv.addEventListener("click", () => { if(R.petting(cv.dataset.face)) return; if(cv.dataset.face === R.who) R.poke(); else { const b = document.querySelector('[data-who="' + cv.dataset.face + '"]'); if(b) b.click(); } }); });
   const mem = new Map();
   function frame(){
     requestAnimationFrame(frame);
@@ -21,10 +22,11 @@
       const eye = e => { const o = Object.assign({}, e); if(!mine){ o.heart = 0; o.spiral = 0; o.up = 0; o.ang = 0; o.pupil = .42; if(o.closed === "joy" || o.closed === "sleep") o.closed = null; }
         if(!o.closed && o.spiral <= .5){ o.px = dx*k*.68; o.py = dy*k*.68; } return o; };
       let look = Object.assign({}, base, { l: eye(base.l), r: eye(base.r), tear: mine ? base.tear : null });
-      if(!mine) Object.assign(look, { squash: 0, hop: 0 });
+      if(!mine) Object.assign(look, { squash: 0, hop: 0, tilt: 0, dx: 0 });
       const RD = window.RoomieDance; if(RD && mine) look = RD.apply(look, who);
+      look = R.petted(look, who);
       if(!mem.has(cv)) mem.set(cv, {}); look = R.settle(mem.get(cv), look, performance.now()/1000);
-      g.save(); if(RD && mine) RD.transform(g, cx, cy, R0, look); R.drawFace(g, cx, cy, R0, look, who); g.restore();
+      g.save(); if(RD) RD.transform(g, cx, cy, R0, look); R.drawFace(g, cx, cy, R0, look, who); g.restore();
       cv.style.cursor = "pointer"; });
   }
   requestAnimationFrame(frame);

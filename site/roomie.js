@@ -3,7 +3,8 @@
    and one light spot; her violet eyeshadow, his heavy arched lid. The page is dark, so this is the dark-bar picture.
    He follows the pointer, blinks, squashes when clicked, cries on the third click in half a minute
    (the drops fall down the page), gets dizzy if you shake the pointer, dozes off if you leave the page
-   alone, and his pupils turn into hearts when he says hello.
+   alone, and his pupils turn into hearts when he says hello. Stroke them (back and forth, a mouse or a finger): eyes shut,
+   they lean into it, and when you stop after a while, hearts.
    <canvas data-roomie> in the bar, <canvas id="rain"> over the page, <time data-clock> for the clock,
    any [data-who="madam"|"gentleman"] button chooses who lives here. */
 (function(){
@@ -83,6 +84,9 @@
     if(RD && look.beat != null) RD.notes(g, W/2, H/2, R0, look, who);
     g.save(); if(RD) RD.transform(g, W/2, H/2, R0, look); const cs = drawFace(g, W/2, H/2, R0, look); g.restore(); return cs;
   }
+  /* a small four-point star, as in the app */
+  function star(c, x, y, r, color, turn){ if(r < .2) return; const k = r*.14; c.save(); c.translate(x, y); c.rotate(turn); c.fillStyle = color; c.beginPath(); c.moveTo(0, -r);
+    c.quadraticCurveTo(k, -k, r, 0); c.quadraticCurveTo(k, k, 0, r); c.quadraticCurveTo(-k, k, -r, 0); c.quadraticCurveTo(-k, -k, 0, -r); c.fill(); c.restore(); }
   /* two eyes centred on (cx, cy), each R0 in radius; used by the bar, the laptop and the cards (as: draw the other one) */
   function drawFace(g, cx, cy0, R0, look, as){
     if(as && as !== who){ const was = who; who = as; try { return drawFace(g, cx, cy0, R0, look); } finally { who = was; } }
@@ -94,6 +98,9 @@
       g.save(); g.translate(x, y); eye(g, R0, e, right, look.tear != null); g.restore(); return [x, y]; });
     if(look.tear != null) cs.forEach((c, i) => { const q = (look.tear + i*.5) % 1, side = i ? 1 : -1;
       drop(g, c[0] + side*R0*.72, c[1] + R0*.6 + q*R0*1.3, R0*.16, TEAR, Math.min(1, (1 - q)*3)); });
+    if(look.sparkle != null){ const sp = look.sparkle, a = cs[0], b = cs[1];
+      [[a[0] - R0*1.15, cy - R0*.85, "#8f80eb"], [(a[0] + b[0])/2, cy - R0*1.2, "#fff"], [b[0] + R0*1.2, cy - R0*.7, "#cd6766"]].forEach((q, i) =>
+        star(g, q[0], q[1], R0*.42*Math.max(0, Math.sin(sp*TAU*1.3 + i*2.1)), q[2], sp*.6)); }
     g.restore(); return cs;
   }
 
@@ -105,10 +112,32 @@
   let sign = 0, flips = [], lastX = P.x, lastT = T(), dropAt = 0, dropLeft = true;
   const bits = [], barMem = {};
   function love(t){ loveAt = t; happyUntil = t + 2.4 + .8; }
-  function heartAmount(t){ const u = t - loveAt; if(u < 0 || u >= 2.4) return 0;
+  function heartAmount(t, at = loveAt){ const u = t - at; if(u < 0 || u >= 2.4) return 0;
     let x = 1 - Math.exp(-7*u)*Math.cos(15*u);
     for(const b of [.85, 1.1, 1.55, 1.8]){ const d = u - b; if(d > 0 && d < .2) x += .24*Math.sin(d/.2*Math.PI); }
     const out = 2.12; if(u > out){ const k = (u - out)/.28; x *= 1 - k*k; } return Math.max(0, x); }
+  /* ---------- stroking (the app's Brain.pet) ----------
+     Back and forth over them, twice at least; crossing them on the way somewhere never counts. Each roommate feels their own strokes,
+     so on the cards the other one enjoys it too. It dries tears and forgives pokes. */
+  const pets = {}; for(const w of ["madam", "gentleman"]) pets[w] = { until: -1, total: 0, dir: 0, lean: 0, loveAt: -100 };
+  const petting = w => T() < pets[w].until;
+  function pet(w, dir){ const t = T(), s = pets[w]; s.until = t + .4; s.dir = dir; moved = t; if(w === who){ pokes = []; cryUntil = 0; happyUntil = 0; } }
+  function petStep(t, dt){ for(const w in pets){ const s = pets[w], on = t < s.until;
+    if(on) s.total += dt; else if(s.total > 0){ if(s.total > 1.2 && t - s.loveAt > 12) s.loveAt = t + .1; s.total = 0; }
+    s.lean += ((on && !still ? s.dir : 0) - s.lean)*Math.min(1, dt*6); } }
+  /* laid over what they feel, last of all: every picture of them (bar, laptop, card) passes its look through here */
+  function petted(look, w){ const t = T(), s = pets[w], on = t < s.until, heart = heartAmount(t, s.loveAt), after = t - s.loveAt >= 0 && t - s.loveAt < 3.2;
+    if(!on && !after && Math.abs(s.lean) < .01) return look;
+    const eye = e => heart > 0 ? Object.assign({}, e, { heart, closed: null, spiral: 0, up: w === "madam" ? -.25 : -.55 }) : on || after ? Object.assign({}, e, { closed: "joy", heart: 0, spiral: 0 }) : e;
+    return Object.assign({}, look, { l: eye(look.l), r: eye(look.r), tilt: (look.tilt || 0) + .09*s.lean, dx: (look.dx || 0) + .8*s.lean, sparkle: (on || after) && !still ? t % 1000 : null }); }
+  /* el: where the pointer moves; hit(e): is it on them; min(): how long a sweep must be, in px; whom(): who is under the hand */
+  function strokable(el, whom, hit, min){ let dir = 0, run = 0, x = null, turns = [];
+    el.addEventListener("pointermove", e => { if(!hit(e)){ x = null; return; }
+      const t = T(), dx = x == null ? 0 : e.clientX - x; x = e.clientX;
+      if(Math.abs(dx) > .3){ const d = Math.sign(dx); if(d !== dir){ if(run > min()) turns.push(t); dir = d; run = 0; } run += Math.abs(dx); }
+      turns = turns.filter(q => t - q < 1.8); if(turns.length >= 2) pet(whom(), dir); });
+    for(const n of ["pointerleave", "pointercancel", "pointerup"]) el.addEventListener(n, () => { x = null; });
+    el.style.touchAction = "pan-y pinch-zoom"; }   /* a finger strokes sideways; up and down still scrolls the page */
   function setWho(w){ if(w !== "madam" && w !== "gentleman") return; who = w; try { localStorage.setItem("roomie-who", w); } catch(e){}
     mark(); label(); love(T() + .15); moved = T(); }
   /* the chosen one's button says so */
@@ -118,15 +147,17 @@
   document.querySelectorAll("[data-who]").forEach(b => b.addEventListener("click", () => setWho(b.dataset.who))); mark();
 
   addEventListener("pointermove", e => { const t = T(), dt = Math.max(.001, t - lastT), vx = (e.clientX - lastX)/dt; lastX = e.clientX; lastT = t;
+    if(petting("madam") || petting("gentleman")){ flips = []; sign = 0; P = { x:e.clientX, y:e.clientY }; moved = t; return; }   /* a stroke, not a shake */
     const sg = Math.abs(vx) > 1300 ? Math.sign(vx) : 0; if(sg && sg !== sign){ if(sign) flips.push(t); sign = sg; }
     flips = flips.filter(f => t - f < .9); if(flips.length >= 4 && sg) dizzy = Math.min(1.7, dizzy + .07);
     P = { x:e.clientX, y:e.clientY }; moved = t; });
   addEventListener("pointerdown", e => { P = { x:e.clientX, y:e.clientY }; moved = T(); });
   addEventListener("keydown", () => { moved = T(); });
   addEventListener("scroll", () => { moved = T(); }, { passive:true });
-  function poke(){ const t = T(); pokeAt = t; happyUntil = 0; loveAt = -100; moved = t;
+  function poke(){ const t = T(); if(petting(who)) return;   /* the button let go at the end of a stroke */
+    pets[who].loveAt = -100; pokeAt = t; happyUntil = 0; loveAt = -100; moved = t;
     pokes = pokes.filter(q => t - q < 30).concat(t); if(pokes.length >= 3){ cryUntil = t + .9 + 4; pokes = []; } }
-  cv.addEventListener("click", poke);
+  cv.addEventListener("click", poke); strokable(cv, () => who, () => true, () => 4);
   const label = () => cv.setAttribute("aria-label", "Roomie. Click to poke. Three times and " + (who === "madam" ? "she" : "he") + " cries.");
   cv.setAttribute("role", "button"); cv.setAttribute("tabindex", "0"); label();
   cv.addEventListener("keydown", e => { if(e.key === "Enter" || e.key === " "){ e.preventDefault(); cv.click(); } });
@@ -138,7 +169,7 @@
   tickClock(); setInterval(tickClock, 20000);
 
   function frame(){
-    const t = T(), dt = Math.min(.05, t - (frame.last || t)); frame.last = t;
+    const t = T(), dt = Math.min(.05, t - (frame.last || t)); frame.last = t; petStep(t, dt);
     const b = cv.getBoundingClientRect(), w = b.width, h = b.height;
     if(cv.width !== Math.round(w*D) || cv.height !== Math.round(h*D)){ cv.width = Math.round(w*D); cv.height = Math.round(h*D); }
     const madam = who === "madam";
@@ -182,7 +213,7 @@
     if(crying) look.tear = (t*.7) % 1;
     const pu = t - pokeAt; if(pu >= 0 && pu < .9 && !crying) look.squash = Math.exp(-6*pu)*Math.cos(14*pu);
     const lu = t - loveAt; if(lu >= 0 && lu < .35) look.hop = -Math.sin(lu/.35*Math.PI)*2.5;
-    shared.look = look; const cs = face(w, h, settle(barMem, window.RoomieDance ? window.RoomieDance.apply(look, who) : look, t));
+    shared.look = look; const cs = face(w, h, settle(barMem, petted(window.RoomieDance ? window.RoomieDance.apply(look, who) : look, who), t));
     /* the tears that fall out of the bar and down the page */
     if(crying && !still && t - dropAt > 1){ dropAt = t; dropLeft = !dropLeft; bits.push({ k:0, x:b.left + cs[dropLeft ? 0 : 1][0], y:b.bottom + 2, vy:30, age:0, s:4.5 }); }
     /* the screen-sized layer for tears is touched only while something falls: clearing it every frame kept the GPU busy */
@@ -200,7 +231,7 @@
     requestAnimationFrame(frame);
   }
   /* the stage (stage.js) draws the same roommate, bigger, from the same feelings */
-  const shared = window.Roomie = { look: null, drawFace, settle, poke, love: () => love(T()), wink: (delay = .15) => { winkAt = T() + delay; moved = T(); }, get who(){ return who; } };
+  const shared = window.Roomie = { look: null, drawFace, settle, poke, petted, petting, strokable, love: () => love(T()), wink: (delay = .15) => { winkAt = T() + delay; moved = T(); }, get who(){ return who; } };
   requestAnimationFrame(frame);
 })();
 

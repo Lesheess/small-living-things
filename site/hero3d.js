@@ -130,7 +130,7 @@ function start(){
     /* in the air: eyes wide, looking where they are going */
     if(airNow > .05){ const wide = e => Object.assign({}, e, { closed: null, heart: 0, spiral: 0, up: 0, pupil: .5, px: home ? .6 : -.3, py: home ? -.6 : .6 });
       look = Object.assign({}, look, { l: wide(look.l), r: wide(look.r) }); }
-    return inBar && window.RoomieDance ? window.RoomieDance.apply(look, R.who) : look;
+    return inBar ? R.petted(window.RoomieDance ? window.RoomieDance.apply(look, R.who) : look, R.who) : look;
   }
   const faceMem = {};
   function paintFace(look, sx, sy){
@@ -272,6 +272,7 @@ function start(){
   const onFace = e => hitR > 0 && facePx && Math.hypot(e.clientX - facePx.x, e.clientY - facePx.y) < hitR;
   renderer.domElement.addEventListener("click", e => { if(ps < .02){ poked = true; return; } if(onFace(e) && !(window.RoomieDance && window.RoomieDance.amount > .02)) R.poke(); });
   renderer.domElement.addEventListener("pointermove", e => { renderer.domElement.style.cursor = onFace(e) || ps < .02 ? "pointer" : ""; });
+  R.strokable(renderer.domElement, () => R.who, onFace, () => hitR*.12);
   /* keyboard: a button of the scene getting focus skips the story to its end */
   outro.addEventListener("focusin", () => { if(ps < .7) scrollTo({ top: sec.offsetTop + sec.offsetHeight - stick.clientHeight, behavior: still ? "auto" : "smooth" }); });
   /* the song */
