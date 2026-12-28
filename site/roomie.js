@@ -22,7 +22,7 @@
      e.shut (0 to 1) and e.smile (0 a line, 1 a crescent) come from settle(), on springs. */
   const GAP = .24, ST = {
     madam: { rest: .2, iris: .66, bend: .26, bow: .24, irisC: ["#1d1538", "#4a3a9e", "#8a7be6"] },
-    gentleman: { rest: .3, iris: .52, bend: .12, bow: .42, irisC: ["#10161c", "#2c3c4a", "#5f7789"] } };
+    gentleman: { rest: .14, iris: .55, bend: .12, bow: .36, irisC: ["#10161c", "#2c3c4a", "#5f7789"] } };
   const cl = (v, a, b) => Math.max(a, Math.min(b, v)), mix = (a, b, k) => a + (b - a)*k, ease = (a, b, v) => { const k = cl((v - a)/(b - a), 0, 1); return k*k*(3 - 2*k); };
   const softMax = (a, b, k) => { const h = cl(.5 + .5*(a - b)/k, 0, 1); return mix(b, a, h) + k*h*(1 - h); };
   function heartPath(c, w){ c.beginPath(); c.moveTo(0, w*.85);

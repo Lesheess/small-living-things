@@ -357,13 +357,13 @@ func drawGlyphEye(_ g: CGContext, c: CGPoint, r R: CGFloat, e: EyeLook, right: B
    The 0.7 cartoon eyes (gloss, a liner, a lid drawn over a ball, moods swapped in one frame) began to look dated.
    Now an eye is one matte shape: the opening itself. Lids are its edges, so it narrows to a soft line (blink, sleep)
    or a crescent (glad) and opens again, and nothing is ever swapped. A violet or slate iris, a dark pupil, one light
-   spot that slips down with the lid instead of being cut by it. Madam: rounder, a bigger iris, a matte violet shadow on the lid. The Gentleman: a heavy arched lid, a smaller iris.
+   spot that slips down with the lid instead of being cut by it. Madam: rounder, a bigger iris, a matte violet shadow on the lid. The Gentleman: a calm arched lid a little over the top (0.3 read as squashed, 2026-12-28), a smaller iris.
    On a light bar the shape gets a faint rim, and the shut line is dark. */
 let USE_V2 = true
 struct ShapeStyle { let rest: CGFloat, iris: CGFloat, irisC: [CGColor], bend: CGFloat }
 let EYE_GAP: CGFloat = 0.24
 let EYE_MADAM = ShapeStyle(rest: 0.2, iris: 0.66, irisC: ["#1d1538", "#4a3a9e", "#8a7be6"].map(hex), bend: 0.26)
-let EYE_GENT = ShapeStyle(rest: 0.3, iris: 0.52, irisC: ["#10161c", "#2c3c4a", "#5f7789"].map(hex), bend: 0.12)
+let EYE_GENT = ShapeStyle(rest: 0.14, iris: 0.55, irisC: ["#10161c", "#2c3c4a", "#5f7789"].map(hex), bend: 0.12)
 func linearL(_ g: CGContext, _ colors: [CGColor], _ locs: [CGFloat], from p0: CGPoint, to p1: CGPoint) {
   let gr = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB)!, colors: colors as CFArray, locations: locs)!
   g.drawLinearGradient(gr, start: p0, end: p1, options: [.drawsBeforeStartLocation, .drawsAfterEndLocation]) }
@@ -382,7 +382,7 @@ func drawEyeShape(_ g: CGContext, R r: CGFloat, e: EyeLook, right: Bool, who: Wh
   g.saveGState(); defer { g.restoreGState() }
   if !madam { g.translateBy(x: 0, y: -r*0.53*min(0.3, max(0, lid))) }
   /* a lid is an arch, high in the middle and falling to the corners; flat, it looked as if the eye had been cut off */
-  let bow: CGFloat = madam ? 0.24 : 0.42
+  let bow: CGFloat = madam ? 0.24 : 0.36
   /* in a smile the lower edge leads; in a blink the upper one does */
   let cT = mixf(c, pow(c, 1.5), m), cB = mixf(pow(c, 1.35), min(1, 1 - pow(1 - c, 1.6)), m)
   let thick = r*mixf(tiny ? 0.24 : 0.15, 0.354, m), y0 = r*mixf(0.34, 0.22, m), bend = mixf(st.bend, -0.62, m), thp = mixf(0.42, 0.8, m), sq = mixf(1, 0.84, c)
